@@ -21,6 +21,8 @@ const HEAVY_EMBED = 300 * 1024;
  * Export: a standalone page to download, or code to paste into any page. Built on the native dialog
  * element, so focus is trapped and Escape closes it without extra code.
  */
+type ExportTab = 'video' | 'page' | 'embed' | 'share' | 'editor' | 'folder';
+
 export const ExportDialog = memoIgnoringCallbacks(function ExportDialog(props: {
   open: boolean;
   scene: Scene;
@@ -35,6 +37,24 @@ export const ExportDialog = memoIgnoringCallbacks(function ExportDialog(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // One tab per way out. Sections stay mounted (only hidden), so a video export keeps running while you look at another tab.
+  const isVideo = props.scene.mode === 'video';
+  const tabs: Array<[ExportTab, string]> = [
+    ...(isVideo ? [['video', 'Video'] as [ExportTab, string]] : []),
+    ['page', 'Web page'], ['embed', 'Embed code'], ['share', 'Share link'],
+    ...(!isVideo ? [['video', 'Video'] as [ExportTab, string]] : []),
+    ...(isVideo ? [['editor', 'Other editors'] as [ExportTab, string]] : []),
+    ['folder', 'Web folder'],
+  ];
+  const [tab, setTab] = useState<ExportTab>(isVideo ? 'video' : 'page');
+  const panel = (id: ExportTab) => ({ role: 'tabpanel' as const, id: `export-panel-${id}`, 'aria-labelledby': `export-tab-${id}`, hidden: tab !== id, className: 'export-panel' });
+  const onTabKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const i = tabs.findIndex(([id]) => id === tab);
+    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length][0];
+    setTab(next);
+    document.getElementById(`export-tab-${next}`)?.focus();
+  };
   const hasFonts = (props.scene.stage.fonts ?? []).some((f) => f.href);
 
   useEffect(() => {
@@ -108,13 +128,17 @@ export const ExportDialog = memoIgnoringCallbacks(function ExportDialog(props: {
           <button type="button" className="icon-link" aria-label="Close" onClick={props.onClose}>×</button>
         </header>
 
-        {/* A video's main export is the video. */}
-        {props.scene.mode === 'video' && <VideoSection scene={props.scene} open={props.open} onDone={props.onDone} onListen={props.onListen} />}
-        {footageIds(props.scene).length > 0 && (
+        <div className="tabs export-tabs" role="tablist" aria-label="Export as" onKeyDown={onTabKey}>
+          {tabs.map(([id, label]) => (
+            <button key={id} type="button" role="tab" id={`export-tab-${id}`} aria-controls={`export-panel-${id}`}
+              aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
+          ))}
+        </div>
+        {footageIds(props.scene).length > 0 && (tab === 'share' || tab === 'embed') && (
           <p className="export-warn">This scene has footage. Videos and the downloaded page carry it; a share link and the embed code can't (footage is too big for them).</p>
         )}
-        <ShareSection scene={props.scene} open={props.open} />
-
+        <div {...panel('video')}><VideoSection scene={props.scene} open={props.open} onDone={props.onDone} onListen={props.onListen} /></div>
+        <div {...panel('page')}>
         <section className="export-opt">
           <h3>Web page</h3>
           <p>One .html file with the scene and its own copy of the player. Open it in a browser, host it, or send it.</p>
@@ -130,6 +154,8 @@ export const ExportDialog = memoIgnoringCallbacks(function ExportDialog(props: {
           </div>
         </section>
 
+        </div>
+        <div {...panel('embed')}>
         <section className="export-opt">
           <h3>Embed code</h3>
           <p>
@@ -157,9 +183,10 @@ export const ExportDialog = memoIgnoringCallbacks(function ExportDialog(props: {
           )}
         </section>
 
-        {props.scene.mode !== 'video' && <VideoSection scene={props.scene} open={props.open} onDone={props.onDone} onListen={props.onListen} />}
-        {props.scene.mode === 'video' && <EditorSection project={props.project ?? null} onDone={props.onDone} />}
-        <WebExportSection project={props.project ?? null} onDone={props.onDone} />
+        </div>
+        <div {...panel('share')}><ShareSection scene={props.scene} open={props.open} /></div>
+        {isVideo && <div {...panel('editor')}><EditorSection project={props.project ?? null} onDone={props.onDone} /></div>}
+        <div {...panel('folder')}><WebExportSection project={props.project ?? null} onDone={props.onDone} /></div>
 
         {error && <p className="export-error" role="alert">{kitify(error)}</p>}
       </div>
