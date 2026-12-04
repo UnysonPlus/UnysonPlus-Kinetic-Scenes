@@ -837,8 +837,9 @@ export const VIDEO_BUILDERS: Record<string, (ctx: PresetContext) => void> = {
       const { g, w, h } = fit();
       if (!g) return;
       g.clearRect(0, 0, w, h);
-      g.fillStyle = '#000';
-      g.fillRect(0, 0, w, h);
+      // Under the rings, the room itself, not black: the turned outer ring left black wedges in the corners of the
+      // frame (2026-12-04, "it doesn't look good if you still see black backgrounds").
+      drawCover(g, media, 0, 0, w, h);
       // Each level is the picture at 72% of the one outside it; one cycle moves every level in by one, so it loops.
       const k = 0.72;
       const phase = (progress * speed) % 1;
