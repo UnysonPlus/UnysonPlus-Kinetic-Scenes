@@ -10,6 +10,7 @@ import { ShareSection } from './ShareSection';
 import { DownloadIcon } from './icons';
 import { footageIds, withFootage } from '../lib/footage';
 import { kitify } from './KitLink';
+import { useDraggableDialog } from '../lib/dragDialog';
 
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const sizeOf = (s: string) => new Blob([s]).size;
@@ -33,6 +34,7 @@ export const ExportDialog = memoIgnoringCallbacks(function ExportDialog(props: {
   onListen?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const dragHead = useDraggableDialog(ref);
   const [withFonts, setWithFonts] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -123,7 +125,7 @@ export const ExportDialog = memoIgnoringCallbacks(function ExportDialog(props: {
       onClick={(e) => { if (e.target === ref.current) props.onClose(); }}
     >
       <div className="export-inner">
-        <header className="export-head">
+        <header className="export-head drag-head" onPointerDown={dragHead} title="Drag to move">
           <h2 id="export-title">Export</h2>
           <button type="button" className="icon-link" aria-label="Close" onClick={props.onClose}>×</button>
         </header>

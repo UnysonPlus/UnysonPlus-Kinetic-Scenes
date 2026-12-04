@@ -557,6 +557,9 @@ h1, h2, p { margin: 0; }
 .export-inner { display: flex; flex-direction: column; gap: 16px; padding: 16px 18px 18px; }
 .export-head { display: flex; align-items: center; justify-content: space-between; }
 .export-head h2 { font-size: 15px; font-weight: 650; }
+/* A window moved by its header (useDraggableDialog). */
+.drag-head { cursor: grab; user-select: none; touch-action: none; }
+.drag-head:active { cursor: grabbing; }
 .export-tabs { padding: 0; margin: -4px 0 0; overflow-x: auto; scrollbar-width: none; }
 .export-tabs button { white-space: nowrap; }
 .export-panel[hidden] { display: none; }
