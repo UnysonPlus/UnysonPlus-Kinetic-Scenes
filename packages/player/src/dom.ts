@@ -19,6 +19,8 @@ export interface LayerRefs {
   /** Groups: the layers inside, and the stage-sized element they are positioned in. */
   children?: LayerRefs[];
   proxy?: HTMLElement;
+  /** Top-level groups on a page: built (see the player's buildPart). */
+  built?: boolean;
   /** Groups: the measured frame, in % of the stage (left, top, width, height). */
   frame?: { l: number; t: number; w: number; h: number };
   /** 3D layers: the state presets animate, and the runtime that draws it (once scene-3d.js has loaded). */
@@ -374,8 +376,17 @@ export function applyLayout(refs: LayerRefs, bpId: string | null) {
 }
 
 /** Lays out a tree of layers: children before their group, so each group can measure its contents. */
-export function layoutTree(list: LayerRefs[], bpId: string | null) {
+export function layoutTree(list: LayerRefs[], bpId: string | null, skip?: (r: LayerRefs) => boolean) {
   for (const r of list) {
+    // A part whose moment has not come is laid out when it is built (until then it keeps the whole stage).
+    if (skip?.(r)) continue;
+    // A group that has not been measured yet has no size, and a group inside it would measure nothing: it takes the
+    // whole stage first, as measureGroup() does. (It used to come right only on the second pass, once fonts were in.)
+    if (r.children && r.proxy && !r.frame) {
+      const full = { left: '0%', top: '0%', width: '100%', height: '100%' };
+      Object.assign(r.outer.style, full, { transform: 'none' });
+      Object.assign(r.proxy.style, full);
+    }
     if (r.children) layoutTree(r.children, bpId);
     applyLayout(r, bpId);
     if (r.children) measureGroup(r, bpId);

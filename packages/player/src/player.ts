@@ -151,7 +151,7 @@ export interface ScenePlayer {
 
 const prefersReducedMotion = (win: Window) => win.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-function pickBreakpoint(bps: Breakpoint[], width: number, ratio = 0): Breakpoint {
+export function pickBreakpoint(bps: Breakpoint[], width: number, ratio = 0): Breakpoint {
   // Sorted widest first by the validator (a layout by shape before the plain one of the same width).
   return bps.find((bp) => width >= bp.minWidth && (bp.minRatio === undefined || ratio >= bp.minRatio))
     ?? bps.find((bp) => width >= bp.minWidth && bp.minRatio === undefined)
@@ -329,7 +329,7 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
   function relayoutPins() {
     fitPins();
     const pinned = layers.filter((r) => r.pinned);
-    if (pinned.length) layoutTree(pinned, current?.id ?? null);
+    if (pinned.length) relayout(pinned);
     runLate();
   }
   /** Drawn after every update, once every preset has drawn: lines, flow lines, diagrams, Follow path. */
@@ -847,10 +847,89 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
   let loopCall: gsap.core.Tween | null = null;
   const cancelLoop = () => { loopCall?.kill(); loopCall = null; };
 
+  /*
+   * A page's scene builds its parts (the top-level groups: the acts) as the playhead reaches them, not all at once.
+   * Building one means making its words, measuring it and preparing its clips; a four-minute scene of 19 acts did all
+   * of that the moment the page opened, which froze a phone for seconds before anything showed. Until its moment a
+   * part is in the page but skipped by the browser (content-visibility). Only with options.lazy: an editor and a
+   * renderer build everything.
+   */
+  interface LazyPart { refs: LayerRefs; from: number; to: number; inner: Timeline; needs: LazyPart[] }
+  let lazyParts: LazyPart[] = [];
+  const PART_AHEAD = 2.5;
+  const partsByStep = !!options.lazy && !options.editor;
+  const isLazyPart = (r: LayerRefs) => partsByStep && !r.built && !!r.children && layers.includes(r);
+  const quoted = (v: unknown) => new Set(JSON.stringify(v ?? null).match(/"[^"\\]+"/g) ?? []);
+
+  /** Parts that name a layer of another part (a cursor's target, a shape to become) need that one built too. */
+  function linkParts() {
+    if (!lazyParts.length) return;
+    const owner = new Map<string, LazyPart>();
+    for (const p of lazyParts) for (const r of flatRefs([p.refs])) owner.set(`"${r.layer.id}"`, p);
+    const needs = (v: unknown, self?: LazyPart) => {
+      const out = new Set<LazyPart>();
+      quoted(v).forEach((q) => { const p = owner.get(q); if (p && p !== self) out.add(p); });
+      return [...out];
+    };
+    for (const p of lazyParts) p.needs = needs(p.refs.layer, p);
+    for (const p of needs(scene.camera)) buildPart(p);
+    // What is built from the start (other layers, the camera, the parts' own clips) has to find its layers ready.
+    for (const r of layers) {
+      const part = lazyParts.find((p) => p.refs === r);
+      for (const p of needs(part ? part.refs.layer.clips : r.layer, part)) buildPart(p);
+    }
+  }
+
+  function buildPart(p: LazyPart) {
+    if (p.refs.built) return;
+    p.refs.built = true;
+    lazyParts = lazyParts.filter((x) => x !== p);
+    for (const n of p.needs) buildPart(n);
+    const kids = p.refs.children ?? [];
+    p.refs.outer.style.contentVisibility = '';
+    for (const r of flatRefs(kids)) {
+      if (r.layer.type !== 'text') continue;
+      const { text, style } = resolveLayer(r.layer, current?.id ?? null);
+      buildText(doc, r, text ?? '', style?.accent);
+    }
+    layoutTree([p.refs], current?.id ?? null);
+    addLayers(p.inner, kids, groupDuration(p.refs.layer as Extract<Scene["layers"][number], { type: "group" }>), p);
+    // The playhead is already inside it (a jump, or the first part): draw this moment (with its events: some presets draw from them).
+    const now = tl ? tl.time() : 0;
+    if (now > p.from) p.inner.render(Math.min(now, p.to) - p.from, false, true);
+  }
+
+  /** Builds the parts on screen at t, and at most one that is about to be. */
+  function buildPartsAt(t: number) {
+    if (lazyParts.length) {
+      for (const p of lazyParts.slice()) if (p.from <= t + 1e-3 && p.to >= t - 1e-3) buildPart(p);
+      const next = lazyParts.find((p) => p.from > t && p.from <= t + PART_AHEAD);
+      if (next) buildPart(next);
+    }
+    if (!partsByStep) return;
+    for (const r of layers) {
+      if (!r.children) continue;
+      const on = (r.layer.start ?? 0) <= t + 0.3 && (r.layer.end ?? Infinity) >= t - 0.1;
+      const cv = on ? '' : 'hidden';
+      if (r.outer.style.contentVisibility !== cv) r.outer.style.contentVisibility = cv;
+    }
+  }
+  /** Lays the built layers out again. A part the browser is skipping cannot be measured, so those are shown meanwhile. */
+  function relayout(list: LayerRefs[] = layers) {
+    const skipped = layers.filter((r) => r.built && r.outer.style.contentVisibility);
+    for (const r of skipped) r.outer.style.contentVisibility = '';
+    layoutTree(list, current?.id ?? null, isLazyPart);
+    for (const r of skipped) r.outer.style.contentVisibility = 'hidden';
+  }
+  function buildAllParts() {
+    for (const p of lazyParts.slice()) buildPart(p);
+  }
+
   function buildTimeline(): Timeline {
     const t = gsap.timeline({
       paused: true,
       onUpdate: () => {
+        if (partsByStep) buildPartsAt(t.time());
         render3d();
         applyCamera();
         runLate();
@@ -894,6 +973,7 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
     t.set({}, {}, scene.duration);
     lateFns = [];
     lateDraw = [];
+    lazyParts = [];
 
     addLayers(t, layers, scene.duration);
     hasCamera = buildCamera(t, scene, cam);
@@ -911,14 +991,19 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
    * Adds a list of layers to a timeline whose length is `length`. A group gets its own nested
    * timeline at its start time, so its contents run on the group's clock.
    */
-  function addLayers(t: Timeline, list: LayerRefs[], length: number) {
+  function addLayers(t: Timeline, list: LayerRefs[], length: number, part?: { from: number; to: number }) {
     for (const refs of list) {
       const { layer, outer } = refs;
       const start = layer.start ?? 0;
       const end = layer.end ?? length;
+      // What draws itself (code, diagrams, captions, a mascot) draws only while it is on screen: redrawing the
+      // hidden ones of every other act was most of what a long scene cost a phone. An editor draws them all.
+      const inPart = () => !part || !tl || options.editor || (tl.time() >= part.from - 0.2 && tl.time() <= part.to + 0.2);
+      const shown = () => inPart() && (options.editor || (t.time() >= start - 0.2 && t.time() <= end + 0.2));
+      const onShow = (fn: () => void, when = shown) => () => { if (when()) fn(); };
       // Layer in/out points. The starting state is set outside the timeline: a zero-length step at
       // time 0 would be undone when scrubbing back to the very start.
-      gsap.set(outer, { visibility: start > 0 ? 'hidden' : 'inherit' });
+      outer.style.visibility = start > 0 ? 'hidden' : 'inherit';
       if (start > 0) t.set(outer, { visibility: 'inherit' }, start);
       if (end < length) t.set(outer, { visibility: 'hidden' }, end);
 
@@ -950,10 +1035,10 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
       });
       // Lines, flow lines and diagrams draw from where things are, after every preset has drawn.
       const inner = refs.inner;
-      if (layer.type === 'path') lateDraw.push(() => drawPath(inner, layer));
-      else if (layer.type === 'flow') lateDraw.push(() => drawFlow(inner, layer, t.time()));
-      else if (layer.type === 'diagram') lateDraw.push(() => drawDiagram(inner, layer, t.time() - (layer.start ?? 0)));
-      else if (layer.type === 'code') lateDraw.push(() => drawCode(inner, layer, t.time(), easeFnOf));
+      if (layer.type === 'path') lateDraw.push(onShow(() => drawPath(inner, layer), inPart));
+      else if (layer.type === 'flow') lateDraw.push(onShow(() => drawFlow(inner, layer, t.time()), inPart));
+      else if (layer.type === 'diagram') lateDraw.push(onShow(() => drawDiagram(inner, layer, t.time() - (layer.start ?? 0))));
+      else if (layer.type === 'code') lateDraw.push(onShow(() => drawCode(inner, layer, t.time(), easeFnOf)));
       else if (layer.type === 'video' && refs.media instanceof HTMLVideoElement) {
         const v = refs.media;
         lateFns.push(() => syncFootage(v, layer, t.time(), !!tl && !tl.paused()));
@@ -972,16 +1057,19 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
         lateFns.push(() => { if (lr.anim) lr.anim.show(lottieFrame(layer, t.time(), lr.anim.frames(), lr.fps)); });
       }
       // Captions follow the voice-over, which runs on the scene's own clock.
-      else if (layer.type === 'captions') lateDraw.push(() => drawCaptions(inner, layer, scene.audio, tl ? tl.time() : 0));
+      else if (layer.type === 'captions') lateDraw.push(onShow(() => drawCaptions(inner, layer, scene.audio, tl ? tl.time() : 0)));
       // A mascot talks on the voice-over and picks its pose from its Pose clips: drawn from the scene's own clock.
-      else if (layer.type === 'mascot') lateDraw.push(() => drawMascot(inner, layer, scene.audio, tl ? tl.time() : 0));
+      else if (layer.type === 'mascot') lateDraw.push(onShow(() => drawMascot(inner, layer, scene.audio, tl ? tl.time() : 0)));
 
       if (layer.type === 'group' && refs.children) {
         const dur = groupDuration(layer);
         const inner = gsap.timeline();
         inner.set({}, {}, dur);
-        addLayers(inner, refs.children, dur);
         t.add(inner, start);
+        const top = list === layers;
+        const span = part ?? (top ? { from: start, to: end } : undefined);
+        if (top && isLazyPart(refs)) lazyParts.push({ refs, from: start, to: end, inner, needs: [] });
+        else addLayers(inner, refs.children, dur, span);
       }
     }
   }
@@ -998,20 +1086,29 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
         gsap.set([r.inner, ...r.words, ...r.chars, ...holders], { clearProps: 'all' });
       }
     }
-    for (const r of flatRefs(layers)) {
+    for (const r of layers) r.built = false;
+    for (const r of builtRefs()) {
       if (r.layer.type === 'text') {
         const { text, style } = resolveLayer(r.layer, current?.id ?? null);
         buildText(doc, r, text ?? '', style?.accent);
       }
     }
     fitPins();
-    layoutTree(layers, current?.id ?? null);
+    if (partsByStep) for (const r of layers) if (r.children) r.outer.style.contentVisibility = 'hidden';
+    layoutTree(layers, current?.id ?? null, isLazyPart);
     tl = buildTimeline();
+    linkParts();
+    buildPartsAt(Math.min(time, scene.duration));
     tl.time(Math.min(time, scene.duration), false);
     runLate();
     if (play) tl.play();
     syncAudio();
     emit('rebuild');
+  }
+
+  /** The layers that are built so far: everything, or (on a page) without the parts whose moment has not come. */
+  function builtRefs() {
+    return flatRefs(layers.filter((r) => !isLazyPart(r))).concat(layers.filter(isLazyPart));
   }
 
   function chooseBreakpoint(width: number) {
@@ -1036,9 +1133,9 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
     applyBreakpoint(next);
     // A breakpoint that changes a layer's words needs new character elements, so the timeline is
     // rebuilt. Anything else is layout only and the running timeline carries on untouched.
-    const textChanged = flatRefs(layers).some((r) => r.layer.type === 'text' && resolveLayer(r.layer, next.id).text !== r.builtText);
+    const textChanged = builtRefs().some((r) => r.layer.type === 'text' && resolveLayer(r.layer, next.id).text !== r.builtText);
     if (!tl || textChanged) rebuild(tl ? tl.time() : 0, tl ? !tl.paused() : false);
-    else layoutTree(layers, next.id);
+    else relayout();
     emit('breakpoint');
   }
 
@@ -1113,6 +1210,7 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
     async whenReady(limitMs = 20000) {
       // Whoever waits for the scene to be ready wants all of it now (a renderer, a screenshot).
       releaseHeld(true);
+      buildAllParts();
       const missing: string[] = [];
       const until = <T,>(p: Promise<T>, ms: number, what: string) => new Promise<void>((done) => {
         const timer = setTimeout(() => { missing.push(what); done(); }, ms);
@@ -1395,7 +1493,7 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
   const ready = waitForFonts(doc, scene).then(() => {
     armed = true;
     // Text may have changed size now that its fonts are in, so groups re-fit their frames.
-    if (flatRefs(layers).some((r) => r.children)) layoutTree(layers, current?.id ?? null);
+    if (builtRefs().some((r) => r.children)) relayout();
   });
   if (reduced && clickMode()) {
     // A presentation without motion: show the first slide's finished state; clicks jump slide to slide.
