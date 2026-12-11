@@ -453,6 +453,18 @@ export function validateScene(input: unknown): ValidationResult {
 
       if (layer.at !== undefined && !pinOk(`${lp}.at`, layer.at)) delete layer.at;
       if (layer.until !== undefined && !pinOk(`${lp}.until`, layer.until)) delete layer.until;
+      // A timing promise only feeds Check scene: what is malformed in it is dropped, with a warning.
+      if (layer.expect !== undefined) {
+        const x = layer.expect as unknown;
+        const kept: Record<string, unknown> = {};
+        if (isObj(x)) {
+          for (const k of ['inBy', 'hold', 'goneBy']) if (isNum(x[k]) && (x[k] as number) >= 0) kept[k] = x[k];
+          if (x.inFrame === true) kept.inFrame = true;
+        }
+        const extra = isObj(x) ? Object.keys(x).filter((k) => !(k in kept) && !(k === 'inFrame' && x[k] === false)) : ['expect'];
+        if (extra.length) warnings.push(`${lp}.expect: a timing promise is { inBy?, hold?, goneBy?: seconds of the scene, inFrame?: true }; left out: ${extra.join(', ')}.`);
+        if (Object.keys(kept).length) layer.expect = kept; else delete layer.expect;
+      }
 
       if (!Array.isArray(layer.clips)) layer.clips = [];
       layer.clips.forEach((clip: Clip, j: number) => {

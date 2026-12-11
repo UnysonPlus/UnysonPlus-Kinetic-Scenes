@@ -120,6 +120,26 @@ function inkOf(el: HTMLElement, layer: Layer): R | null {
   return rects.length ? union(rects) : null;
 }
 
+/** The short word a wrapped text leaves alone on its last line, or "". A line break typed on purpose is left alone. */
+export function orphanOf(el: HTMLElement): string {
+  const host = el.querySelector<HTMLElement>('.upw-txt');
+  if (!host) return '';
+  // The words after the last typed line break (a <br>).
+  let words: HTMLElement[] = [];
+  for (const k of host.children) {
+    if (k.tagName === 'BR') words = [];
+    else if (k.classList.contains('upw-w')) words.push(k as HTMLElement);
+  }
+  if (words.length < 3) return '';
+  const boxes = words.map((w) => w.getBoundingClientRect());
+  const last = boxes[boxes.length - 1];
+  const above = boxes.slice(0, -1).filter((b) => Math.abs(b.top - boxes[boxes.length - 2].top) < last.height * 0.5);
+  if (last.top - boxes[boxes.length - 2].top < last.height * 0.5 || above.length < 2) return '';
+  const width = Math.max(...above.map((b) => b.right)) - Math.min(...above.map((b) => b.left));
+  const word = words[words.length - 1].textContent ?? '';
+  return word.length <= 8 && last.width < width * 0.4 ? word : '';
+}
+
 /** Measures the frame on screen now. `stage` is the player's canvas; `scene` names the layers. */
 export function layoutIssues(stage: HTMLElement, scene: Scene, t: number): LayoutIssue[] {
   const S = stage.getBoundingClientRect();
@@ -158,6 +178,20 @@ export function layoutIssues(stage: HTMLElement, scene: Scene, t: number): Layou
     const ink = i.ink!;
     const over = Math.max(stageR.l - ink.l, ink.r - stageR.r, stageR.t - ink.t, ink.b - stageR.b);
     if (pct(over) > 0.5) push(`off:${i.id}`, 'warn', `${name(i.id)} runs off the stage.`, i.id);
+  }
+
+  // Promised to be whole on the stage (a layer's `expect`): pictures and objects too, not only words.
+  for (const i of items) {
+    if (!i.layer.expect?.inFrame || i.layer.type === 'text') continue;
+    const over = Math.max(stageR.l - i.box.l, i.box.r - stageR.r, stageR.t - i.box.t, i.box.b - stageR.b);
+    if (pct(over) > 0.5) push(`frame:${i.id}`, 'warn', `${name(i.id)} must stay inside the picture, but is cut off by its edge.`, i.id);
+  }
+
+  // A headline that wraps and leaves one short word alone on its last line (a line break typed on purpose is left alone).
+  for (const i of texts) {
+    if (i.size < Math.min(W, S.height) * 0.045) continue;
+    const alone = orphanOf(i.el);
+    if (alone) push(`orphan:${i.id}`, 'info', `${name(i.id)} wraps and leaves "${alone}" alone on its last line. Make the box wider, the text a little smaller, or break the line where you want it.`, i.id);
   }
 
   // Words on words.

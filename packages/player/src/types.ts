@@ -407,7 +407,21 @@ interface LayerBase {
   at?: WordPin;
   /** Disappear when the voice says a word (the layer's end follows it). */
   until?: WordPin;
+  /** What must stay true of this layer whatever else is edited; Check scene warns when it stops being so. Playback ignores it. */
+  expect?: LayerExpect;
   clips: Clip[];
+}
+
+/** A layer's timing promise. Times are seconds of the SCENE (not of the group the layer is in). */
+export interface LayerExpect {
+  /** Fully on screen (its entrance finished) by this moment. */
+  inBy?: number;
+  /** Fully on screen for at least this many seconds in a row. */
+  hold?: number;
+  /** Gone from the screen by this moment. */
+  goneBy?: number;
+  /** Never cut by the edge of the picture while it is fully on screen. */
+  inFrame?: boolean;
 }
 
 export interface TextLayer extends LayerBase {

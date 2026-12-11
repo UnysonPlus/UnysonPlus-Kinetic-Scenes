@@ -1,3 +1,5 @@
+import { withFootage } from './footage';
+import type { LayoutIssue } from '@unysonplus/scene-player/layout';
 import type { Scene } from '@unysonplus/scene-player/types';
 import { PRESET_CATALOG } from '@unysonplus/scene-player/catalog';
 import { validateScene } from '@unysonplus/scene-player/validate';
@@ -314,6 +316,14 @@ export async function askForReview(opts: { scene: Scene; prompt: string; playerB
   const v = validateScene(r.scene);
   if (!v.ok) return { note: 'The review suggested changes that did not validate, so the scene was kept as it was.', looked: r.looked, frames: r.frames?.length ?? 0 };
   return { scene: keepMode(guardCode(v.scene, codeClips(opts.scene)), opts.scene), note: (r.explanation || '') + jury, looked: r.looked, frames: r.frames?.length ?? 0 };
+}
+
+/** Check scene's look at the rendered picture, by the kit: words too faint or hidden, promises not kept. No AI. */
+export async function askForSeen(opts: { scene: Scene; playerBase: string; signal: AbortSignal }): Promise<LayoutIssue[]> {
+  // Footage kept in this browser goes along, as for a render.
+  const packed = await withFootage(opts.scene);
+  const r = await post<{ issues?: Array<{ kind: string; severity: 'warn' | 'info'; t: number; layerId?: string; message: string }> }>('/studio/seen', { scene: packed.scene, playerBase: opts.playerBase }, opts.signal);
+  return (r.issues ?? []).map((i, n) => ({ id: `seen:${i.kind}:${i.layerId ?? n}:${n}`, severity: i.severity, message: i.message, t: i.t, layerId: i.layerId }));
 }
 
 /** A website (or a project folder)'s real words, colours, fonts and screenshots, for a quick scene. */

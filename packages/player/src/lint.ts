@@ -297,6 +297,9 @@ export function lintScene(input: Scene): LintIssue[] {
     }
   }
 
+  issues.push(...expectChecks(scene, all));
+  issues.push(...vanishChecks(scene, all, spoken));
+
   // Text sitting on other text while both are on screen.
   const texts = all.filter((e) => e.layer.type === 'text');
   for (let i = 0; i < texts.length; i++) {
@@ -432,6 +435,103 @@ export function lintScene(input: Scene): LintIssue[] {
     out.push({ ...issue, id: `${issue.id}:list`, layerId: list, clipId: undefined, fix: undefined, message: `In the list: ${issue.message}` });
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ promises and abrupt exits */
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const at2 = (n: number) => `${r2(n)} s`;
+
+/** Timing promises (a layer's `expect`): on screen by, held for, gone by. Worked out from the clips. */
+function expectChecks(scene: Scene, all: Entry[]): LintIssue[] {
+  const issues: LintIssue[] = [];
+  for (const e of all) {
+    const l = e.layer;
+    const x = l.expect;
+    if (!x) continue;
+    const w = window(e, scene);
+    const leaving = Math.min(w.leaving, e.containerEnd, scene.duration);
+    const gone = Math.min(w.gone, e.topLevel ? Infinity : e.containerEnd);
+    // A layer whose time follows the voice, or that is inside a group, is not moved from here.
+    const movable = e.topLevel && !l.at && !l.until;
+    if (x.inBy !== undefined && w.landed > x.inBy + 0.05) {
+      const by = r2(w.landed - x.inBy);
+      const first = Math.min(l.start ?? 0, ...l.clips.map((c) => c.start));
+      const starts = l.start !== undefined && l.start > 0 ? first : Math.min(...l.clips.map((c) => c.start), Infinity);
+      const fits = movable && Number.isFinite(starts) && starts - by >= -0.001;
+      issues.push({
+        id: `expect:in:${l.id}`, severity: 'warn', layerId: l.id,
+        message: `${nameOf(l)} must be on screen by ${at2(x.inBy)}, but has only fully arrived at ${at2(w.landed)}.`,
+        fix: fits ? {
+          // Its entrance comes earlier; its exit stays where it is.
+          label: `Bring it in ${at2(by)} earlier`,
+          apply: (s) => mapLayer(s, l.id, (k) => ({ ...k, start: k.start ? Math.max(0, r2(k.start - by)) || undefined : k.start, clips: k.clips.map((c) => (dirOf(c) === 'out' ? c : { ...c, start: Math.max(0, r2(c.start - by)) })) })),
+        } : undefined,
+      });
+    }
+    const up = leaving - w.landed;
+    if (x.hold !== undefined && up < x.hold - 0.05) {
+      const short = r2(x.hold - Math.max(0, up));
+      issues.push({
+        id: `expect:hold:${l.id}`, severity: 'warn', layerId: l.id,
+        message: `${nameOf(l)} must stay up for ${at2(x.hold)}, but is fully on screen for ${at2(Math.max(0, up))}.`,
+        fix: movable && leaving + short <= scene.duration + 0.001 && e.exitAt === Infinity ? {
+          label: `Hold it ${at2(short)} longer`,
+          apply: (s) => mapLayer(s, l.id, (k) => ({ ...k, end: typeof k.end === 'number' ? r2(k.end + short) : k.end, clips: k.clips.map((c) => (dirOf(c) === 'out' ? { ...c, start: r2(c.start + short) } : c)) })),
+        } : undefined,
+      });
+    }
+    if (x.goneBy !== undefined && x.goneBy < scene.duration && gone > x.goneBy + 0.05) {
+      const to = x.goneBy;
+      const outs = l.clips.filter((c) => dirOf(c) === 'out');
+      const early = Number.isFinite(gone) ? r2(gone - to) : 0;
+      issues.push({
+        id: `expect:gone:${l.id}`, severity: 'warn', layerId: l.id,
+        message: `${nameOf(l)} must be gone by ${at2(to)}, but ${Number.isFinite(gone) && gone < scene.duration ? `leaves at ${at2(gone)}` : 'is still there at the end'}.`,
+        fix: movable && (!outs.length || Math.min(...outs.map((c) => c.start)) - early > w.landed) && to > w.landed ? {
+          label: outs.length ? `Take it off ${at2(early)} earlier` : `End it at ${at2(to)}`,
+          apply: (s) => mapLayer(s, l.id, (k) => ({ ...k, end: !outs.length || (typeof k.end === 'number' && k.end > to) ? to : k.end, clips: k.clips.map((c) => (dirOf(c) === 'out' ? { ...c, start: r2(c.start - early) } : c)) })),
+        } : undefined,
+      });
+    }
+  }
+  return issues;
+}
+
+/** Something fully on screen that is gone in one frame, with nothing taking its place: it reads as a glitch. */
+function vanishChecks(scene: Scene, all: Entry[], spoken: Array<{ w: string; at: number }>): LintIssue[] {
+  const issues: LintIssue[] = [];
+  const spans = all.map((e) => ({ e, from: e.offset + (e.layer.start ?? 0), to: typeof e.layer.end === 'number' ? Math.min(e.offset + e.layer.end, e.containerEnd) : Infinity }));
+  // The moments a transition covers, when things may come and go unseen.
+  const covers = all.flatMap((e) => e.layer.clips.filter((c) => presetMeta[c.preset]?.category === 'transition').map((c) => [e.offset + c.start - 0.15, e.offset + c.start + c.duration + 0.15]));
+  for (const { e, to } of spans) {
+    const l = e.layer;
+    if (!['text', 'image', 'shape', 'model', 'mascot', 'code', 'diagram'].includes(l.type) || !Number.isFinite(to)) continue;
+    if (to > scene.duration - 0.2 || to > e.goneAt - 0.05 || e.exitAt < to) continue;
+    if ((l.opacity ?? 1) < 0.5) continue;
+    // Taken off by a clip of its own: an exit, a morph into another layer, or a move that ends as it goes.
+    if (l.clips.some((c) => (dirOf(c) === 'out' || c.preset === 'morph' || c.preset === 'keyframes') && e.offset + c.start + c.duration > to - 0.3)) continue;
+    // Replaced: something else starts as it goes, a whole shot ends with it, or a transition covers it.
+    if (spans.some((o) => o.e !== e && (Math.abs(o.from - to) <= 0.3 || (o.e.layer.type === 'video' && Math.abs(o.to - to) <= 0.15)))) continue;
+    if (all.some((o) => o.layer !== l && o.layer.clips.some((c) => Math.abs(o.offset + c.start - to) <= 0.15 && (dirOf(c) === 'in' || c.preset === 'text-swap')))) continue;
+    // A hard cut: several things go together, or the whole background changes.
+    if (spans.filter((o) => o.e !== e && Math.abs(o.to - to) <= 0.15).length >= 2) continue;
+    const full = (x: Layer) => (x.box?.w ?? 0) >= 95 && (x.box?.h ?? 0) >= 95;
+    if (full(l) || spans.some((o) => full(o.e.layer) && (Math.abs(o.to - to) <= 0.4 || Math.abs(o.from - to) <= 0.4))) continue;
+    if (covers.some(([a, b]) => to >= a && to <= b)) continue;
+    if (l.type === 'text' && isVoiced(l.text, e.offset + (l.start ?? 0), to, spoken)) continue;
+    const start = r2((l.end as number) - 0.3);
+    const landed = Math.max(l.start ?? 0, ...l.clips.map((c) => c.start + c.duration));
+    issues.push({
+      id: `vanish:${l.id}`, severity: 'info', layerId: l.id,
+      message: `${nameOf(l)} disappears in a single frame at ${at2(to)}, with nothing taking its place. Give it an exit.`,
+      fix: start > landed ? {
+        label: 'Fade it out',
+        apply: (s) => mapLayer(s, l.id, (k) => ({ ...k, clips: [...k.clips, { id: `${l.id}-out${Math.round(start * 100)}`.slice(-40), preset: 'fade', start, duration: 0.3, params: { ...presetMeta.fade.defaults, direction: 'out' } }] })),
+      } : undefined,
+    });
+  }
+  return issues.slice(0, 6);
 }
 
 /* ------------------------------------------------------------------ video mode */

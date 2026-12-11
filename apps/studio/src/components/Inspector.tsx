@@ -1,4 +1,4 @@
-import type { Anchor, Breakpoint, Layer, Scene } from '@unysonplus/scene-player/types';
+import type { Anchor, Breakpoint, Layer, LayerExpect, Scene } from '@unysonplus/scene-player/types';
 import { StacksSection } from './StacksSection';
 import { BehindSection } from './BehindSection';
 import { MAX_SCENE_SECONDS, SAFE_HREF } from '@unysonplus/scene-player/types';
@@ -502,6 +502,8 @@ function GroupInspector({ scene, group, onCommit, onSelect, alignTo, onAlignTo, 
         <p className="field-hint wide">Moving the start moves everything inside. The own length is where the group's clock stops; left blank, it ends with its last clip.{(group.at || group.until) ? ' ' + 'While pinned, the time follows the word: move it with the Offset rather than the time.' : ''}</p>
       </Section>
 
+      <ExpectSection layer={group} duration={scene.duration} onChange={(expect) => props({ expect })} />
+
       <TransitionSection scene={scene} group={group} onCommit={onCommit} />
 
       {scene.layers.some((l) => l.id === group.id) && (
@@ -749,6 +751,8 @@ function LayerInspector({ scene, layer, bp, onCommit, onSelect, alignTo, onAlign
         {(layer.at || layer.until) && <p className="field-hint wide">While pinned, the time follows the word: move it with the Offset rather than the time.</p>}
       </Section>
 
+      {layer.type !== 'flow' && layer.type !== 'repeat' && <ExpectSection layer={layer} duration={scene.duration} onChange={(expect) => props({ expect })} />}
+
       <LinkSection layer={layer} scene={scene} onChange={(link) => props({ link })} />
       {layer.type !== 'cursor' && layer.type !== 'flow' && <HoverSection layer={layer} set={(hover) => props({ hover })} />}
       {layer.type !== 'cursor' && layer.type !== 'flow' && layer.type !== 'repeat' && (
@@ -982,4 +986,22 @@ function ParamField({ field, value, onChange, layers, poses }: { field: PresetFi
         </>
       );
   }
+}
+
+/** Must be seen: what has to stay true of a layer whatever else changes. Check scene warns when it stops being so. */
+function ExpectSection({ layer, duration, onChange }: { layer: Layer; duration: number; onChange: (expect: LayerExpect | undefined) => void }) {
+  const x = layer.expect ?? {};
+  const set = (p: Partial<LayerExpect>) => {
+    const next = Object.fromEntries(Object.entries({ ...x, ...p }).filter(([, v]) => v !== undefined && v !== false)) as LayerExpect;
+    onChange(Object.keys(next).length ? next : undefined);
+  };
+  return (
+    <Section title="Must be seen">
+      <NumberField label="On screen by" value={x.inBy} step={0.1} min={0} max={duration} unit="s" optional onCommit={(v) => set({ inBy: v })} />
+      <NumberField label="Stays at least" value={x.hold} step={0.1} min={0} max={duration} unit="s" optional onCommit={(v) => set({ hold: v })} />
+      <NumberField label="Gone by" value={x.goneBy} step={0.1} min={0} max={duration} unit="s" optional onCommit={(v) => set({ goneBy: v })} />
+      <CheckField label="Never cut off" checked={!!x.inFrame} onChange={(v) => set({ inFrame: v })} />
+      <p className="field-hint wide">Optional. Promises, in seconds of the whole scene: if a later change breaks one, Check scene warns you. It never moves the layer by itself.</p>
+    </Section>
+  );
 }

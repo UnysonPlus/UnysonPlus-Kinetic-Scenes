@@ -16,7 +16,7 @@ import { AiAssist, type ChatMessage } from './components/AiAssist';
 import { CheckPanel } from './components/CheckPanel';
 import { FullscreenPlayer } from './components/FullscreenPlayer';
 import { TranslateDialog } from './components/TranslateDialog';
-import { kitStatus, takeHandoff, type KitStatus } from './lib/ai';
+import { askForSeen, kitStatus, takeHandoff, type KitStatus } from './lib/ai';
 import { lintScene, type LintIssue } from '@unysonplus/scene-player/lint';
 import { sceneWeight } from './lib/sceneWeight';
 import type { LayoutIssue } from '@unysonplus/scene-player/layout';
@@ -868,7 +868,7 @@ export function App() {
           break;
         }
         case 'upw:layout-check':
-          setLayoutCheck({ running: false, issues: Array.isArray(m.issues) ? m.issues : [], done: true });
+          layoutMeasuredRef.current(Array.isArray(m.issues) ? m.issues : []);
           break;
         case 'upw:camera-path':
           // Handed on to the 3D layer's Camera path panel (lib/cameraPath.ts).
@@ -999,9 +999,32 @@ export function App() {
   }, [weightKey]);
   const issues = useMemo(() => [...lintScene(scene), ...weight.issues], [scene, weight.issues]);
   // Check the layout: measured on the stage at the moments each part has landed, on request (it moves the playhead).
-  const [layoutCheck, setLayoutCheck] = useState<{ running: boolean; issues: LayoutIssue[]; done: boolean }>({ running: false, issues: [], done: false });
-  useEffect(() => { setLayoutCheck((c) => (c.done || c.issues.length ? { running: false, issues: [], done: false } : c)); }, [scene]);
-  const checkLayout = useCallback(() => { setLayoutCheck({ running: true, issues: [], done: false }); post({ type: 'check-layout' }); }, [post]);
+  const [layoutCheck, setLayoutCheck] = useState<{ running: boolean; issues: LayoutIssue[]; done: boolean; note?: string }>({ running: false, issues: [], done: false });
+  const layoutRun = useRef<AbortController | null>(null);
+  useEffect(() => { layoutRun.current?.abort(); layoutRun.current = null; setLayoutCheck((c) => (c.running || c.done || c.issues.length ? { running: false, issues: [], done: false } : c)); }, [scene]);
+  const checkLayout = useCallback(() => {
+    layoutRun.current?.abort();
+    layoutRun.current = new AbortController();
+    setLayoutCheck({ running: true, issues: [], done: false });
+    post({ type: 'check-layout' });
+  }, [post]);
+  /** The stage has measured its layout; with the kit running, it then looks at the rendered picture too. */
+  const layoutMeasured = (issues: LayoutIssue[]) => {
+    const run = layoutRun.current;
+    if (!run) return; // the scene changed while it was measured
+    if (kit.state !== 'ready') { setLayoutCheck({ running: false, issues, done: true, note: 'Start the AI Dev Kit to also check that every word can be read against the picture behind it.' }); return; }
+    setLayoutCheck({ running: true, issues, done: false, note: 'Looking at the picture…' });
+    askForSeen({ scene: latest.current.scene, playerBase: new URL(`/player/${__PLAYER_VERSION__}/`, location.href).href, signal: run.signal })
+      .then((seen) => {
+        if (layoutRun.current !== run) return;
+        // The same lonely last word, found by both, is one thing.
+        const both = (a: LayoutIssue) => /alone on its last line|must stay inside the picture/.test(a.message) && seen.some((b) => b.layerId === a.layerId && b.message.slice(0, 40) === a.message.slice(0, 40));
+        setLayoutCheck({ running: false, issues: [...issues.filter((i) => !both(i)), ...seen], done: true });
+      })
+      .catch((e) => { if (layoutRun.current === run) setLayoutCheck({ running: false, issues, done: true, note: `The picture could not be checked (${(e as Error).message}). If your AI Dev Kit is an older one, update it.` }); });
+  };
+  const layoutMeasuredRef = useRef(layoutMeasured);
+  layoutMeasuredRef.current = layoutMeasured;
   const showLayoutIssue = useCallback((i: LayoutIssue) => {
     post({ type: 'seek', time: i.t });
     if (i.layerId) {

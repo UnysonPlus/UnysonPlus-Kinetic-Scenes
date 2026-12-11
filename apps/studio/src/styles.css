@@ -477,6 +477,7 @@ h1, h2, p { margin: 0; }
 /* ---------- Check scene ---------- */
 .tab-count { margin-left: 6px; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: var(--surface-3); color: var(--ink); font-size: 10.5px; font-weight: 700; display: inline-grid; place-items: center; }
 .tab-count.warn { background: var(--amber); color: oklch(0.2 0.04 78); }
+.insp.check { align-items: stretch; align-self: auto; height: auto; cursor: auto; } /* the panel, not a tick-box label */
 .check-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ai-btn span { color: var(--accent); }
 .check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -485,6 +486,7 @@ h1, h2, p { margin: 0; }
 .check-item.is-warn .check-dot { background: var(--amber); }
 .check-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 12.5px; line-height: 1.5; }
 .check-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.check-row .btn { height: auto; min-height: 28px; white-space: normal; text-align: left; }
 .check-empty { font-size: 12.5px; color: var(--muted); }
 
 /* ---------- groups ---------- */

@@ -15,11 +15,14 @@ export function CheckPanel(props: {
   onFixAll: () => void;
   onShow: (issue: LintIssue) => void;
   onAskAi: () => void;
-  layout: { running: boolean; issues: LayoutIssue[]; done: boolean };
+  layout: { running: boolean; issues: LayoutIssue[]; done: boolean; note?: string };
   onCheckLayout: () => void;
   onShowLayout: (issue: LayoutIssue) => void;
 }) {
-  const { issues, layout } = props;
+  const { issues } = props;
+  // A promise the list below already reports (with its fix) is not said twice.
+  const said = /must (be on screen by|stay up for|be gone by)/;
+  const layout = { ...props.layout, issues: props.layout.issues.filter((i) => { const m = said.exec(i.message); return !m || !issues.some((o) => o.layerId === i.layerId && said.exec(o.message)?.[0] === m[0]); }) };
   const fixable = issues.filter((i) => i.fix).length;
   const total = issues.length + layout.issues.length;
   return (
@@ -29,7 +32,7 @@ export function CheckPanel(props: {
         <h2 className="insp-title-static">{total ? `${total} thing${total === 1 ? '' : 's'} to look at` : 'Nothing to fix'}</h2>
         <p className="insp-help">
           Timing, readability and layout rules from professional motion design: text stays up long enough to read, is big
-          enough on every screen, stays on the stage, and clips don't fight. Checked as you work.
+          enough on every screen, stays on the stage, and clips don't fight. A layer's timing promises (Inspector, Must be seen) are kept here too. Checked as you work.
         </p>
         {props.note && <p className="insp-help check-note">{props.note}</p>}
       </div>
@@ -47,12 +50,14 @@ export function CheckPanel(props: {
         <div className="check-layout-head">
           <p className="insp-help">
             <strong>Layout.</strong> Measures the stage at the moment each part has landed: words on words, ticks far from
-            their words, uneven or off-centre lists, words crowding a panel's edge.
+            their words, uneven or off-centre lists, words crowding a panel's edge. With the AI Dev Kit running it also
+            looks at the picture: words too faint to read or hidden behind something, and every timing promise.
           </p>
           <button type="button" className="btn small" onClick={props.onCheckLayout} disabled={layout.running}>
             {layout.running ? 'Checking…' : layout.done ? 'Check again' : 'Check the layout'}
           </button>
         </div>
+        {layout.note && <p className="insp-help check-note">{layout.note}</p>}
         {layout.done && !layout.issues.length && <p className="check-empty">The layout checks pass on this screen size.</p>}
         {layout.issues.length > 0 && (
           <ul className="check-list">
