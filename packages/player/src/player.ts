@@ -12,7 +12,7 @@ import { NAMED_EASES, resolveEase } from './eases';
 import { linkToScroll, type ScrollLink } from './scroll';
 import { BLEED_3D, load3d, type State3D } from './model3d';
 import { SceneAudio } from './audio';
-import { soundTrack } from './sfx';
+import { hasSound, soundTrack } from './sfx';
 import { TRANSCRIPT_CLASS, transcriptHtml } from './transcript';
 import { buildCamera, cameraTransform, isRest, CAMERA_REST, type CameraState } from './camera';
 import { defaultEaseFor } from './presets/catalog';
@@ -375,7 +375,11 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
   const reduced = !options.editor && prefersReducedMotion(win);
 
   // ---- sound ----
-  const hasAudio = () => options.audio !== false && soundTrack(scene).length > 0 && scene.playback.trigger !== 'scroll';
+  const hasAudio = () => options.audio !== false && scene.playback.trigger !== 'scroll' && hasSound(scene);
+  // The scene's sounds are worked out when the sound is first turned on, not when the scene is built: placing a
+  // hit on its loudest moment means making that sound, and a visitor who never taps the button never needs it.
+  let clipsDue = false;
+  const readyClips = () => { if (sound && clipsDue) { clipsDue = false; sound.setClips(soundTrack(scene), scene.duration); } };
   let sound: SceneAudio | null = null;
   let soundBtn: HTMLButtonElement | null = null;
   /** Keeps the sound in step with the timeline: playing from its time, or stopped. */
@@ -617,7 +621,8 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
       return;
     }
     if (!sound) sound = new SceneAudio(win);
-    sound.setClips(soundTrack(scene), scene.duration);
+    clipsDue = true;
+    if (sound.on) readyClips();
     if (!soundBtn) {
       soundBtn = doc.createElement('button');
       soundBtn.type = 'button';
@@ -630,6 +635,7 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
           // The sound is turned on at once (browsers allow it only straight from the tap); where to play from is
           // worked out meanwhile (a voice clip's length may come from its decoded file).
           const at = tl ? tl.time() : 0;
+          readyClips();
           Promise.all([sound.enable(), soundJump(at)]).then(([, to]) => (to === null ? syncAudio() : jumpTo(to)), syncAudio);
         }
         paintSound();
@@ -1487,7 +1493,7 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
 
   // (setupSound ran inside setupDom; TypeScript cannot see that from here.)
   const startSound = sound as SceneAudio | null;
-  if (options.soundOn && startSound) { startSound.enable().then(syncAudio); paintSound(); }
+  if (options.soundOn && startSound) { readyClips(); startSound.enable().then(syncAudio); paintSound(); }
 
   // Start
   const ready = waitForFonts(doc, scene).then(() => {

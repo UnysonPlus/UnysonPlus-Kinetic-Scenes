@@ -413,6 +413,31 @@ export function sfxPeak(id: string, pitch = 1): number {
 const PEAK_SOUNDS = new Set(['impact', 'thud', 'sub-hit', 'drop', 'riser', 'reveal', 'swell', 'chime', 'success']);
 
 /**
+ * Whether the scene plays anything at all, without making the sounds: the same answer as soundTrack(scene).length > 0.
+ * A sound placed by its loudest moment needs that sound made to know where it lands, so the full list is worked out
+ * only when no other sound settles the question.
+ */
+export function hasSound(scene: Scene): boolean {
+  if (scene.audio?.length) return true;
+  let unsure = false;
+  const walk = (list: Layer[], offset: number): boolean => {
+    for (const l of list) {
+      for (const c of l.clips) {
+        const s = c.sound;
+        if (!s || !SFX_IDS.includes(s.name)) continue;
+        if (s.at === 'end' || PEAK_SOUNDS.has(s.name)) { unsure = true; continue; }
+        const at = offset + c.start + (s.delay ?? 0);
+        if (at >= 0 && at < scene.duration) return true;
+      }
+      if (l.type === 'group' && walk(l.layers, offset + (l.start ?? 0))) return true;
+    }
+    return false;
+  };
+  if (walk(scene.layers, 0)) return true;
+  return unsure ? soundTrack(scene).length > 0 : false;
+}
+
+/**
  * Everything the scene plays: its audio tracks plus the sounds attached to clips, placed at each clip's
  * moment on the scene's clock (a group's children run on the group's clock, so they are offset by it).
  * Two touches make it sound designed: a landing ("at": "end") and any big hit or riser start early by
