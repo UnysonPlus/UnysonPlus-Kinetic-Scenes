@@ -410,7 +410,7 @@ export function sfxPeak(id: string, pitch = 1): number {
 }
 
 /** Sounds whose loudest moment is the point of them: they are lined up by their peak. */
-const PEAK_SOUNDS = new Set(['impact', 'thud', 'sub-hit', 'drop', 'riser', 'reveal', 'swell', 'chime', 'success']);
+export const PEAK_SOUNDS = new Set(['impact', 'thud', 'sub-hit', 'drop', 'riser', 'reveal', 'swell', 'chime', 'success']);
 
 /**
  * Whether the scene plays anything at all, without making the sounds: the same answer as soundTrack(scene).length > 0.

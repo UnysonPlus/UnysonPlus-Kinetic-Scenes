@@ -32,7 +32,7 @@ export function CheckPanel(props: {
         <h2 className="insp-title-static">{total ? `${total} thing${total === 1 ? '' : 's'} to look at` : 'Nothing to fix'}</h2>
         <p className="insp-help">
           Timing, readability and layout rules from professional motion design: text stays up long enough to read, is big
-          enough on every screen, stays on the stage, and clips don't fight. A layer's timing promises (Inspector, Must be seen) are kept here too. Checked as you work.
+          enough on every screen, stays on the stage, clips don't fight, and each sound effect sits on the move it goes with. A layer's timing promises (Inspector, Must be seen) are kept here too. Checked as you work.
         </p>
         {props.note && <p className="insp-help check-note">{props.note}</p>}
       </div>

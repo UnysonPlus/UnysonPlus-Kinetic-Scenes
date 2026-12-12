@@ -5,6 +5,7 @@ import { applyWordPins } from './words';
 import type { Anchor, Box, Breakpoint, Clip, Layer, Scene, TextLayer } from './types';
 import { groupDuration } from './groups';
 import { presetMeta } from './presets/catalog';
+import { PEAK_SOUNDS, parseSfxSrc, sfxPeak, suggestedSound } from './sfx';
 
 /**
  * "Check scene": motion and layout problems a scene can have even though it is valid, found from the
@@ -299,6 +300,7 @@ export function lintScene(input: Scene): LintIssue[] {
 
   issues.push(...expectChecks(scene, all));
   issues.push(...vanishChecks(scene, all, spoken));
+  issues.push(...soundChecks(scene, all));
 
   // Text sitting on other text while both are on screen.
   const texts = all.filter((e) => e.layer.type === 'text');
@@ -663,4 +665,86 @@ function videoChecks(scene: Scene, all: Entry[]): LintIssue[] {
     issues.push({ id: 'video:directions', severity: 'info', message: `The cuts move ${[...dirs.keys()].join(', ')}. Keep one main direction for the whole video and save the others for moments that mean something (going back, a reveal).` });
   }
   return issues;
+}
+
+/* ------------------------------------------------------------------ sound effects and motion */
+
+/** A sound effect lands on a move when it starts (or, for a hit or a riser, peaks) this close to one. */
+const SFX_ON_MOVE = 0.15;
+/** Farther than this from every move, a sound effect plays when nothing moves. */
+const SFX_NEAR = 1.2;
+/** Sounds that end a move: wrong on an exit. */
+const SWEEP_SOUNDS = new Set(['whoosh', 'whoosh-out', 'swish', 'slide', 'spin', 'tape-pull', 'riser']);
+const LANDING_SOUNDS = new Set(['impact', 'thud', 'sub-hit', 'drop', 'stamp', 'success']);
+
+/**
+ * Sound effects tied to the motion they belong to. A sound attached to a clip follows it; a sound placed on the
+ * audio track by itself is checked against the moves (a clip starting or landing, a layer cutting in): it should
+ * start, or for a hit peak, on one. Physics landings ("Landing", from the physics bake) follow the simulation
+ * and are left alone. Also: an exit's whoosh on an entrance, and a landing hit on an exit. Layered hits (two
+ * sounds at once) and quick runs of soft pops are deliberate sound design, so they are not reported.
+ */
+function soundChecks(scene: Scene, all: Entry[]): LintIssue[] {
+  const out: LintIssue[] = [];
+  // Every move, in scene time.
+  const moves: Array<{ at: number; what: string; end?: boolean }> = [];
+  for (const e of all) {
+    const l = e.layer;
+    if ((l as { hidden?: boolean }).hidden) continue;
+    const start = e.offset + (l.start ?? 0);
+    const ins = l.clips.filter((c) => dirOf(c) === 'in');
+    if (!ins.some((c) => Math.abs(e.offset + c.start - start) < 0.05) && l.type !== 'group') moves.push({ at: start, what: `${nameOf(l)} appears` });
+    for (const c of l.clips) {
+      const d = dirOf(c);
+      const label = presetMeta[c.preset]?.label ?? c.preset;
+      moves.push({ at: e.offset + c.start, what: `${nameOf(l)} starts its ${label}${d === 'out' ? ' out' : ''}` });
+      if (c.duration >= 0.2) moves.push({ at: e.offset + c.start + c.duration, what: `${nameOf(l)} ${d === 'out' ? 'is gone' : 'lands'}`, end: true });
+    }
+  }
+  // A whoosh, swish or riser goes with the start of a move; any other sound may also go with its end.
+  const nearest = (t: number, ends: boolean) => moves.reduce<{ at: number; what: string; off: number } | null>((b, m) => ((m.end && !ends) || (b && Math.abs(m.at - t) >= Math.abs(b.off)) ? b : { ...m, off: m.at - t }), null);
+  // 1. Sound effects on the audio track by themselves.
+  for (const a of scene.audio ?? []) {
+    const fx = parseSfxSrc(a.src);
+    if (!fx && a.role !== 'sfx') continue;
+    if (a.loop || (a.duration ?? 0) > 3) continue; // a bed or texture under a stretch, not a hit
+    if (a.name === 'Landing' || a.id.startsWith('physics-')) continue; // physics landings follow the simulation
+    const peak = fx && PEAK_SOUNDS.has(fx.id) ? sfxPeak(fx.id, fx.pitch) : 0;
+    const marks = peak ? [a.start, a.start + peak] : [a.start];
+    const ends = !fx || !SWEEP_SOUNDS.has(fx.id);
+    const near = marks.map((m) => ({ m, n: nearest(m, ends) })).filter((x) => x.n).sort((x, y) => Math.abs(x.n!.off) - Math.abs(y.n!.off))[0];
+    if (near && Math.abs(near.n!.off) <= SFX_ON_MOVE) continue;
+    const name = fx ? `The "${fx.id}" sound` : 'The sound effect';
+    const drop = (sc: Scene): Scene => { const c = clone(sc); c.audio = (c.audio ?? []).filter((x) => x.id !== a.id); return c; };
+    if (near && Math.abs(near.n!.off) <= SFX_NEAR) {
+      const to = r2(Math.max(0, a.start + near.n!.off));
+      const lead = near.m === a.start ? '' : ' (its loudest moment)';
+      out.push({
+        id: `sfx:off:${a.id}`, severity: 'info',
+        message: `${name} at ${at2(a.start)} misses the move it goes with by ${secs(Math.abs(near.n!.off))}: ${near.n!.what} at ${at2(near.n!.at)}${lead}. A sound off its move sounds like a mistake.`,
+        fix: { label: `Move it to ${at2(to)}`, apply: (sc) => { const c = clone(sc); c.audio = (c.audio ?? []).map((x) => (x.id === a.id ? { ...x, start: to } : x)); return c; } },
+      });
+    } else {
+      out.push({ id: `sfx:still:${a.id}`, severity: 'info', message: `${name} at ${at2(a.start)} plays when nothing moves (nothing starts or lands within ${secs(SFX_NEAR)}). Put it on a move, or remove it.`, fix: { label: 'Remove the sound', apply: drop } });
+    }
+  }
+  // 2. The wrong sound for the move.
+  for (const e of all) {
+    for (const c of e.layer.clips) {
+      const s = c.sound;
+      if (!s) continue;
+      const d = dirOf(c);
+      const wrong = (d === 'in' && /-out$/.test(s.name)) || (d === 'out' && LANDING_SOUNDS.has(s.name) && s.at !== 'end');
+      if (!wrong) continue;
+      const better = suggestedSound(c, presetMeta[c.preset]?.defaults);
+      out.push({
+        id: `sfx:kind:${c.id}`, severity: 'info', layerId: e.layer.id, clipId: c.id,
+        message: d === 'in' ? `${nameOf(e.layer)} comes in with "${s.name}", a sound for leaving.` : `${nameOf(e.layer)} leaves with "${s.name}", a sound for landing.`,
+        fix: better && better !== s.name
+          ? { label: `Use "${better}"`, apply: (sc) => mapLayer(sc, e.layer.id, (l) => ({ ...l, clips: l.clips.map((k) => (k.id === c.id ? { ...k, sound: { ...s, name: better } } : k)) }) as Layer) }
+          : undefined,
+      });
+    }
+  }
+  return out;
 }
