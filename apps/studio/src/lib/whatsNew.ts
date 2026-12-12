@@ -2,14 +2,15 @@
  * What's new: the list behind Help › What's new and the start screen. Add new features at the top and change NEWS_ID:
  * that brings the New tags back for everyone until they open the list.
  */
-export type NewsAction = 'listen' | 'physics' | 'paper' | 'swarm' | 'export' | 'translate' | 'intro' | 'mascot' | 'device';
+export type NewsAction = 'chart' | 'listen' | 'physics' | 'paper' | 'swarm' | 'export' | 'translate' | 'intro' | 'mascot' | 'device';
 export interface NewsItem { id: string; title: string; /** A few words for the start screen. */ short: string; text: string; doc: string; action?: NewsAction }
 
 const DOCS = 'https://docs.unysonplus.com/kinetic-scenes/';
 
-export const NEWS_ID = '2026-12-13-review';
+export const NEWS_ID = '2026-12-13-line-chart';
 
 export const WHATS_NEW: NewsItem[] = [
+  { id: 'line-chart', title: 'Line charts that draw themselves', short: 'Paste numbers, watch them grow', text: 'Tools › Line chart from numbers: paste your numbers (a label and a value a line, or two columns from a spreadsheet) and a chart draws itself. A dot rides the tip of the line, each value pops up the moment the line reaches it, and with more points than fit, the view follows the line as it draws. Everything is ordinary layers and clips you can change.', doc: `${DOCS}line-charts`, action: 'chart' },
   { id: 'review-in-one-go', title: 'Review in one go', short: 'Storyboard, fast moves, the brief', text: 'Before a render, your AI agent (or you, with the AI Dev Kit) can now make a whole review of a scene in one step: a storyboard of 16 frames across the video, close-ups of its four fastest moves caught mid-move, where a smear or words too fast to read show, and a frame for each point the video must make. A point the scene never shows or says is flagged, so nothing from the brief gets left out.', doc: 'https://docs.unysonplus.com/kinetic-scenes/video-checks#review-in-one-go' },
   { id: 'sfx-motion', title: 'Sounds on their moves', short: 'A whoosh that misses its move', text: 'Check scene now checks your sound effects: one placed on the audio track by itself should land on the move it goes with. It tells you when one is a little off (and moves it there in one click, lining up a hit by its loudest moment), when nothing moves near it, and when an entrance carries an exit\'s whoosh. Sounds attached to a clip follow the clip, so attach them when you can.', doc: `${DOCS}check-scene#sound-effects-tied-to-motion` },
   { id: 'render-cost', title: 'Too heavy to play smoothly', short: 'Finds the stretch and the layer', text: 'Check the layout now plays your scene live and times every frame. It tells you where it drops below 60 frames a second and which layer is to blame (it plays that stretch again with each layer taken out). On a web scene that is where visitors, on phones slower than your computer, see it stutter. A video is rendered frame by frame, so its file is fine, but the preview stutters there and the export takes longer. Needs the AI Dev Kit; your AI agent gets the same check by itself.', doc: `${DOCS}check-scene#check-the-layout` },

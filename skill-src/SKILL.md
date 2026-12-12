@@ -49,6 +49,10 @@ which connects Claude Code, Codex (ChatGPT's coding agent) or Cursor to the tool
    with the person before building when you can.
 2. **Build the layers, then the clips.** Lay out each act (a top-level group per act), then time the entrances,
    holds and exits. One new thing at a time; the picture lands just before the words that describe it.
+   For numbers that change over time (sales by month, users by year), don't draw the chart by hand: the kit's
+   `scene_line_chart` (Studio: Tools › Line chart from numbers) adds one that draws itself, a dot riding the tip,
+   each value popping up as the line reaches it, the view following the tip when there are more points than fit.
+   Its reply gives the moment the line reaches each point: pin the voice-over or a sound to those.
 3. **Check it, then review every settled frame.** Validate the file (the Studio's Check scene, or the AI Dev Kit's
    `kinetic-scenes check scene.json`), then render the frames (`kinetic-scenes stills scene.json`): one frame of
    every part at the moment it has fully landed (everything in, nothing leaving yet), each measured for layout.

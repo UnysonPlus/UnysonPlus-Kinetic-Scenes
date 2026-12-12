@@ -203,6 +203,13 @@ export function lintScene(input: Scene): LintIssue[] {
   const pinned = new Set<string>();
   const markPinned = (l: Layer) => { pinned.add(l.id); if (l.type === 'group') l.layers.forEach(markPinned); };
   scene.layers.forEach((l) => { if (l.pin === 'stage') markPinned(l); });
+  // Layers inside a group that pans (keyframes moving it sideways or up and down, like a line chart following its
+  // tip) are seen where the pan carries them, not where they sit, so the edge check can't judge them from their box.
+  const carried = new Set<string>();
+  const markCarried = (l: Layer) => { carried.add(l.id); if (l.type === 'group') l.layers.forEach(markCarried); };
+  const pans = (l: Layer) => l.clips.some((c) => c.preset === 'keyframes' && ((c.params?.frames as Array<Record<string, unknown>> | undefined) ?? []).some((f) => (typeof f.x === 'number' && f.x !== 0) || (typeof f.y === 'number' && f.y !== 0)));
+  const findPans = (list: Layer[]) => list.forEach((l) => { if (l.type !== 'group') return; if (pans(l)) l.layers.forEach(markCarried); else findPans(l.layers); });
+  findPans(scene.layers);
 
   for (const e of all) {
     const l = e.layer;
@@ -282,7 +289,7 @@ export function lintScene(input: Scene): LintIssue[] {
       }
 
       // On the stage and inside the safe area.
-      if (pinned.has(l.id)) continue;
+      if (pinned.has(l.id) || carried.has(l.id)) continue;
       const rect = textRect(l, bp);
       const inset = safe * 100;
       const out = rect.left < -0.5 || rect.left + rect.w > 100.5 || rect.top < -0.5 || rect.top + rect.h > 100.5;
@@ -308,7 +315,7 @@ export function lintScene(input: Scene): LintIssue[] {
     for (let j = i + 1; j < texts.length; j++) {
       const A = texts[i];
       const B = texts[j];
-      if (pinned.has(A.layer.id) !== pinned.has(B.layer.id)) continue;
+      if (pinned.has(A.layer.id) !== pinned.has(B.layer.id) || carried.has(A.layer.id) !== carried.has(B.layer.id)) continue;
       const wa = window(A, scene);
       const wb = window(B, scene);
       // A handoff (one leaving as the other arrives in the same place) is fine: they clash only while
