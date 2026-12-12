@@ -52,7 +52,7 @@ export function CheckPanel(props: {
             <strong>Layout.</strong> Measures the stage at the moment each part has landed: words on words, ticks far from
             their words, uneven or off-centre lists, words crowding a panel's edge. With the AI Dev Kit running it also
             looks at the picture: words too faint to read or hidden behind something, letters cut off by a mask, 3D or custom code that
-            fails and draws nothing, every timing promise, fonts that did not load or lack a weight or a letter, and in a video a picture that stands still too long or beats that all look alike.
+            fails and draws nothing, stretches too heavy to play smoothly, every timing promise, fonts that did not load or lack a weight or a letter, and in a video a picture that stands still too long or beats that all look alike.
           </p>
           <button type="button" className="btn small" onClick={props.onCheckLayout} disabled={layout.running}>
             {layout.running ? 'Checking…' : layout.done ? 'Check again' : 'Check the layout'}
