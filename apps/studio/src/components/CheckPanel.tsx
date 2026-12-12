@@ -51,7 +51,8 @@ export function CheckPanel(props: {
           <p className="insp-help">
             <strong>Layout.</strong> Measures the stage at the moment each part has landed: words on words, ticks far from
             their words, uneven or off-centre lists, words crowding a panel's edge. With the AI Dev Kit running it also
-            looks at the picture: words too faint to read or hidden behind something, and every timing promise.
+            looks at the picture: words too faint to read or hidden behind something, every timing promise, and in a video a
+            picture that stands still too long or beats that all look alike.
           </p>
           <button type="button" className="btn small" onClick={props.onCheckLayout} disabled={layout.running}>
             {layout.running ? 'Checking…' : layout.done ? 'Check again' : 'Check the layout'}

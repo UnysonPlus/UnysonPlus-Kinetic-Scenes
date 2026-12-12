@@ -7,9 +7,10 @@ export interface NewsItem { id: string; title: string; /** A few words for the s
 
 const DOCS = 'https://docs.unysonplus.com/kinetic-scenes/';
 
-export const NEWS_ID = '2026-12-12-must-be-seen';
+export const NEWS_ID = '2026-12-12-picture-pace';
 
 export const WHATS_NEW: NewsItem[] = [
+  { id: 'picture-pace', title: 'Check the pace of the picture', short: 'Beats that all look alike', text: 'Check the layout now follows a video\'s picture with the words hidden. It tells you when the picture stands still for 6 seconds or more while only the words change, and when most of the beats show the same background, the "text on one wall" look that makes a video feel basic. Give those beats their own photo, cut-out or footage. Needs the AI Dev Kit; your AI agent gets the same check by itself.', doc: `${DOCS}check-scene#check-the-layout` },
   { id: 'must-be-seen', title: 'Must be seen', short: 'A promise for your headline or price', text: 'Tell a layer what has to stay true, under Must be seen in the Inspector: on screen by 3 seconds, stays at least 2, gone by 8, never cut off by the edge. If a later change breaks it, whether you made it or your AI did, Check scene warns you and offers to put it back.', doc: `${DOCS}check-scene#must-be-seen` },
   { id: 'picture-check', title: 'Check scene looks at the picture', short: 'Faint words, hidden words, lonely words', text: 'Check the layout now also looks at the finished picture: words too faint against the photo or footage behind them, words hidden behind something, and a headline that leaves one word alone on its last line. Check scene also points out layers that vanish abruptly. Reading the picture needs the AI Dev Kit; your AI agent gets the same checks by itself.', doc: `${DOCS}check-scene#check-the-layout` },
   { id: 'load-part-by-part', title: 'Scenes load part by part', short: 'Lighter pages for long scenes', text: 'On a web page, a scene now loads only the pictures and footage of the parts that play in the next ten seconds when it comes near the screen, then each later part as the playhead gets close to it, instead of everything at once. A long explainer on your site starts sooner and costs visitors who leave early far less. Renders and exports still load everything.', doc: 'https://docs.unysonplus.com/kinetic-scenes/web-export#good-to-know' },
