@@ -196,6 +196,8 @@ const BUILDERS: Record<string, (ctx: PresetContext) => void> = {
     // Each word is its own mask: flush on the side the letters travel through (below for an
     // entrance, above for an exit) and with room on the other sides for accents and descenders.
     // Set at this clip's start, so an entrance and an exit on one layer each get the right shape.
+    // An entrance lifts its mask once the last letter has landed: flush below, it would cut the
+    // tails of g and y and the marks under letters for as long as the text stays up.
     const holders = ctx.words.map((w) => w.parentElement).filter((h): h is HTMLElement => !!h);
     if (holders.length) {
       const clip = !mask ? 'none' : isOut(p) ? 'inset(-0.04em -0.2em -0.6em -0.2em)' : 'inset(-0.6em -0.2em -0.14em -0.2em)';
@@ -203,11 +205,18 @@ const BUILDERS: Record<string, (ctx: PresetContext) => void> = {
       ctx.tl.set(holders, { clipPath: clip }, ctx.at);
     }
     const fadeIt = mask ? {} : { opacity: 0 };
+    const before = new Set(ctx.tl.getChildren(false, true, false));
     inOutStaggered(ctx, targets,
       { yPercent: dist, ...fadeIt },
       { yPercent: 0, ...(mask ? {} : { opacity: 1 }) },
       num(p, 'stagger', 0.03),
       { yPercent: -dist, ...fadeIt });
+    if (holders.length && mask && !isOut(p)) {
+      // (getChildren lists by time, not by when they were added: compare against what was there.)
+      const landed = ctx.tl.getChildren(false, true, false).filter((k) => !before.has(k)).reduce((end, k) => Math.max(end, k.endTime()), ctx.at + ctx.duration);
+      // The same inset() shape as the mask (GSAP cannot go from inset() to none), with room below now.
+      ctx.tl.set(holders, { clipPath: 'inset(-0.6em -0.2em -0.6em -0.2em)' }, landed);
+    }
   },
 
   'text-stretch'(ctx) {
