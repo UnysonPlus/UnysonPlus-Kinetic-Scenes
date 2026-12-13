@@ -90,6 +90,8 @@ which connects Claude Code, Codex (ChatGPT's coding agent) or Cursor to the tool
    person wants changes. Stills for your own review are fine; the final video is made when they ask (or they export
    it themselves with Export › Video). When they ask, the render checks the finished video (every voice line heard,
    black frames, loudness, clipping; `video_check`): fix what it reports and render again before handing it over.
+   Rendering the same scene again renders only the 3-second pieces whose pictures changed, so a fix after a render is
+   quick; give each act its own group with `start` and `end` so a change stays inside its stretch.
    To speak a script with the kit's voice engine use `voice_over`; for several takes of a line, `voice_best_take`; for
    recorded speech, `footage_cleanup`.
    When a scene is made from photos only (no footage), read `scene_guide` topic `cutouts` and cut the subject out of the

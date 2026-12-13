@@ -80,11 +80,12 @@ export function VideoSection(props: { scene: Scene; open: boolean; onDone: (note
         const step = (done: number, total: number) => setProgress((p) => ({ done, total, label: p?.label ?? '' }));
         const r = inBrowser
           ? await renderInBrowser(props.scene, { width: j.width, height: j.height, fps, composite, cover: cover && i === 0 }, step, ctl.signal)
-            .then((x) => ({ blob: x.blob, name: x.name, warnings: [] as string[], cover: x.cover ? { blob: x.cover, name: x.name.replace(/\.mp4$/, '-cover.png') } : undefined }))
+            .then((x) => ({ blob: x.blob, name: x.name, warnings: [] as string[], cover: x.cover ? { blob: x.cover, name: x.name.replace(/\.mp4$/, '-cover.png') } : undefined, pieces: undefined as { total: number; reused: number } | undefined }))
           : await renderVideo(props.scene, { width: j.width, height: j.height, fps, format, transparent, composite, cover: cover && i === 0, blur: blur ? 8 : 0 }, step, ctl.signal);
         save(r.blob, r.name);
         if (r.cover) save(r.cover.blob, r.cover.name);
-        notes.push(`${r.name} (${(r.blob.size / 1048576).toFixed(1)} MB)`);
+        const reused = r.pieces && r.pieces.reused ? `, ${r.pieces.reused === r.pieces.total ? 'nothing in the pictures had changed, so the last render was reused' : `only what changed was rendered again (${r.pieces.reused} of ${r.pieces.total} pieces reused)`}` : '';
+        notes.push(`${r.name} (${(r.blob.size / 1048576).toFixed(1)} MB${reused})`);
         if (r.warnings.length) notes.push(`rendered without ${r.warnings.slice(0, 3).join(', ')} (it did not load in time)`);
       }
       props.onDone(`Saved to your downloads: ${notes.join('; ')}${cover ? ', and the cover image' : ''}.`);
@@ -118,7 +119,8 @@ export function VideoSection(props: { scene: Scene; open: boolean; onDone: (note
       {check && !check.ok && check.reason !== 'ffmpeg' && !inBrowser && (
         <p className="export-warn">
           {check.reason === 'kit' && <>Video export runs through the <a href={KIT_REPO} target="_blank" rel="noopener noreferrer"><strong>AI Dev Kit</strong></a> on your computer. <a href={GUIDE} target="_blank" rel="noopener noreferrer">Set it up</a>, start it (start.bat or start.command), then open Export again.</>}
-          {check.reason === 'outdated' && <>Your <KitLink /> needs an update for video export. Close it and start it again: it updates itself.</>}
+          {check.reason === 'outdated' && <>Your <KitLink /> needs an update for video export. Close it and start it again: it updates itself.</>}
+
         </p>
       )}
       <div className="video-opts">

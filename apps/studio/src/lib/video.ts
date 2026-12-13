@@ -49,7 +49,7 @@ export async function canRender(): Promise<RenderCheck> {
 }
 
 /** Renders the scene; reports progress; resolves with the video file. */
-export async function renderVideo(scene: Scene, opts: VideoOptions, onProgress: (done: number, total: number) => void, signal: AbortSignal): Promise<{ blob: Blob; name: string; warnings: string[]; cover?: { blob: Blob; name: string } }> {
+export async function renderVideo(scene: Scene, opts: VideoOptions, onProgress: (done: number, total: number) => void, signal: AbortSignal): Promise<{ blob: Blob; name: string; warnings: string[]; cover?: { blob: Blob; name: string }; pieces?: { total: number; reused: number } }> {
   // Footage kept in this browser goes with the scene (the kit renders from the file itself).
   const packed = await withFootage(scene);
   if (packed.missing) throw new Error('Some footage is not on this computer any more (it is kept in the browser where it was added). Add it again, then render.');
@@ -83,7 +83,9 @@ export async function renderVideo(scene: Scene, opts: VideoOptions, onProgress: 
           if (c.ok) cover = { blob: await c.blob(), name: st.cover };
         }
         // What never arrived before the first frame (a font, an image, a 3D model), if anything.
-        return { blob: await file.blob(), name: st.name, warnings: Array.isArray(st.warnings) ? st.warnings : [], cover };
+        // The kit re-renders only the pieces whose pictures changed since the last render of this scene (kit 1.13.58+).
+        const pieces = st.pieces && typeof st.pieces.total === 'number' ? { total: st.pieces.total, reused: st.pieces.reused } : undefined;
+        return { blob: await file.blob(), name: st.name, warnings: Array.isArray(st.warnings) ? st.warnings : [], cover, pieces };
       }
     }
   } finally {
