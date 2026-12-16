@@ -59,7 +59,7 @@ export function findJson(raw: string): { data?: unknown; error?: string } {
 /** A stand-in for a picture named by file only (a web page has no folder to look in): its name, on a quiet card. */
 export function standIn(name: string): string {
   const label = (name.split(/[\\/]/).pop() || 'picture').replace(/[<>&"']/g, '').slice(0, 40);
-  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900"><rect width="900" height="900" fill="#39414b"/><g fill="none" stroke="#9aa6b2" stroke-width="10" stroke-linejoin="round"><rect x="330" y="310" width="240" height="180" rx="16"/><path d="m340 470 70-70 50 45 45-40 55 60"/><circle cx="510" cy="365" r="16"/></g><text x="450" y="560" fill="#c9d1d9" font-family="sans-serif" font-size="30" text-anchor="middle">${label}</text></svg>`)}`;
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900"><rect width="900" height="900" fill="#39414b"/><g transform="translate(135 10) scale(.7)" fill="none" stroke="#9aa6b2" stroke-width="10" stroke-linejoin="round"><rect x="330" y="310" width="240" height="180" rx="16"/><path d="m340 470 70-70 50 45 45-40 55 60"/><circle cx="510" cy="365" r="16"/></g><text x="450" y="412" fill="#c9d1d9" font-family="sans-serif" font-size="30" text-anchor="middle">${label}</text></svg>`)}`;
 }
 
 export function readScene(data: unknown): ReadResult {
@@ -92,11 +92,39 @@ export function readSceneText(text: string): ReadResult {
   return j.error ? { ok: false, errors: [j.error] } : readScene(j.data);
 }
 
+/** Puts the person's own pictures (by the file name the AI used) where the stand-ins are. */
+export function withPictures(r: Opened, pictures: Record<string, string>): Opened {
+  const own = new Map(r.missing.filter((n) => pictures[n]).map((n) => [standIn(n), pictures[n]]));
+  if (!own.size) return r;
+  const layers = r.scene.layers.map((l) => (l.type === 'image' && own.has(l.src) ? { ...l, src: own.get(l.src)! } : l));
+  return { ...r, scene: { ...r.scene, layers }, missing: r.missing.filter((n) => !pictures[n]) };
+}
+
+/** A picture file as an address to keep inside the scene. A big photo is made smaller: 1920 px is enough for any format. */
+export async function pictureFile(file: File): Promise<string> {
+  const src = await new Promise<string>((done, fail) => {
+    const reader = new FileReader();
+    reader.onload = () => done(String(reader.result));
+    reader.onerror = () => fail(reader.error);
+    reader.readAsDataURL(file);
+  });
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  if (file.size < 700_000 || /svg|gif/.test(file.type)) return src;
+  const k = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.naturalWidth * k);
+  canvas.height = Math.round(img.naturalHeight * k);
+  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/webp', 0.88);
+}
+
 /** What to tell the person about an outline that opened ('' for a scene file). */
 export function openedNote(r: Opened): string {
   if (r.from === 'scene') return '';
   const names = `${r.missing.slice(0, 3).join(', ')}${r.missing.length > 3 ? '…' : ''}`;
-  return `Built ${r.scene.duration} seconds from the outline. Click any words to change them.${r.missing.length ? ` ${r.missing.length === 1 ? 'One picture is a stand-in' : `${r.missing.length} pictures are stand-ins`} (${names}): click it and choose your own.` : ''}`;
+  return `Built ${r.scene.duration} seconds from the outline. Click any words to change them.${r.missing.length ? ` ${r.missing.length === 1 ? 'One picture is a stand-in' : `${r.missing.length} pictures are stand-ins`} (${names}): select ${r.missing.length === 1 ? 'its row' : 'each one’s row'} in the timeline and use Replace image.` : ''}`;
 }
 
 /** The problems, worded to paste back to the AI that wrote the file. */

@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { chatPrompt } from '../lib/chatPrompt';
-import { problemsForAi, readSceneText, type Opened } from '../lib/openScene';
+import { pictureFile, problemsForAi, readSceneText, withPictures, type Opened } from '../lib/openScene';
 import { START_FORMATS, START_LENGTHS, type StartFormat } from '../lib/start';
 import { CopyButton } from './CopyButton';
 
@@ -24,11 +24,24 @@ export function ChatStep(props: {
 }) {
   const [answer, setAnswer] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
+  const [pictures, setPictures] = useState<Record<string, string>>({});
+  const [pictureError, setPictureError] = useState('');
+  const wanted = useMemo(() => { const r = answer.trim() ? readSceneText(answer) : null; return r?.ok ? r.missing : []; }, [answer]);
+  /** One file goes to the picture it was chosen for; several at once find their places by name. */
+  const addPictures = async (name: string, files: File[]) => {
+    setPictureError('');
+    const base = (s: string) => (s.split(/[\\/]/).pop() || s).toLowerCase();
+    for (const file of files) {
+      const to = files.length === 1 ? name : wanted.find((w) => base(w) === base(file.name));
+      if (!to) continue;
+      try { const src = await pictureFile(file); setPictures((p) => ({ ...p, [to]: src })); } catch { setPictureError(`${file.name} is not a picture this browser can open.`); }
+    }
+  };
   const format = FORMATS.find((f) => f.id === props.format.id) ?? FORMATS[0];
   const prompt = chatPrompt({ about: props.about, format: format.video!.formats[0], seconds: props.seconds });
   const open = (text = answer) => {
     const r = readSceneText(text);
-    if (r.ok) { setAnswer(''); setErrors([]); props.onAnswer(r); } else setErrors(r.errors);
+    if (r.ok) { setAnswer(''); setErrors([]); setPictures({}); props.onAnswer(withPictures(r, pictures)); } else setErrors(r.errors);
   };
   return (
     <div className="start-form chat-step">
@@ -69,7 +82,25 @@ export function ChatStep(props: {
           </div>
         )}
       </section>
-      <p className="start-note">This makes videos from words, colours and pictures that are already online. For voice-overs, stock footage and the AI checking its own work, use an agent with the free AI Dev Kit.</p>
+      {wanted.length > 0 && (
+        <section aria-labelledby="chat-pictures">
+          <h3 id="chat-pictures">3. Add your pictures</h3>
+          <p className="start-note">The AI left a place for {wanted.length === 1 ? 'this picture' : 'these pictures'}. Any you skip show a stand-in.</p>
+          <ul className="chat-pictures">
+            {wanted.map((name) => (
+              <li key={name}>
+                {pictures[name] ? <img src={pictures[name]} alt="" /> : <span className="chat-no-picture" aria-hidden="true" />}
+                <span>{name}</span>
+                <label className="btn small file-btn">{pictures[name] ? 'Change' : 'Choose'}<span className="sr-only"> the picture for {name}</span>
+                  <input type="file" accept="image/*" multiple onChange={(e) => { void addPictures(name, [...(e.target.files ?? [])]); e.target.value = ''; }} />
+                </label>
+              </li>
+            ))}
+          </ul>
+          {pictureError && <p className="issue-error" role="alert">{pictureError}</p>}
+        </section>
+      )}
+      <p className="start-note">This makes videos from words, colours and your own pictures. For voice-overs, stock footage and the AI checking its own work, use an agent with the free AI Dev Kit.</p>
       <div className="start-actions">
         <button type="button" className="btn" onClick={props.onBack}>Back</button>
         <button type="button" className="btn primary" disabled={!answer.trim()} onClick={() => open()}>Open it</button>

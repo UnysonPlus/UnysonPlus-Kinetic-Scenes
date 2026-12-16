@@ -1,7 +1,7 @@
 // What AIs hand the Studio: an outline, a scene file, or a chat answer with one of them inside.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findJson, openedNote, problemsForAi, readOutlineLink, readScene, readSceneText } from '../src/lib/openScene.ts';
+import { findJson, openedNote, withPictures, problemsForAi, readOutlineLink, readScene, readSceneText } from '../src/lib/openScene.ts';
 import { OUTLINE_GUIDE, chatPrompt } from '../src/lib/chatPrompt.ts';
 import { KINDS } from '../src/lib/outline.ts';
 import { PRESET_CATALOG } from '@unysonplus/scene-player/catalog';
@@ -67,6 +67,10 @@ test('a picture named by file becomes a stand-in, and the person is told', () =>
   assert.match(src[0], /^data:image\/svg/);
   assert.equal(src[1], 'https://example.com/a.jpg');
   assert.match(openedNote(r), /One picture is a stand-in \(coffee\.jpg\)/);
+  const own = withPictures(r, { 'coffee.jpg': 'data:image/png;base64,AA' });
+  assert.deepEqual(own.scene.layers.flatMap((l) => (l.type === 'image' ? [l.src] : [])), ['data:image/png;base64,AA', 'https://example.com/a.jpg']);
+  assert.deepEqual(own.missing, []);
+  assert.doesNotMatch(openedNote(own), /stand-in/);
 });
 
 test('a scene file opens, also without its format label', () => {
