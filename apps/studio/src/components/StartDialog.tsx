@@ -11,6 +11,8 @@ import { kitify } from './KitLink';
 import { TipCard } from './Capabilities';
 import { nextTip, tipsOff, type Capability, type CapabilityAction } from '../lib/capabilities';
 import { welcomeSeen } from './WelcomeDialog';
+import { ChatStep } from './ChatStep';
+import type { Opened } from '../lib/openScene';
 
 /** The done-for-you video service, on the Unyson+ site. */
 const DFY_URL = 'https://www.unysonplus.com/videos/?utm_source=kinetic-scenes&utm_medium=start-screen';
@@ -19,11 +21,13 @@ export const CONTACT_URL = 'https://www.unysonplus.com/contact/?area=Kinetic%20S
 
 type Needs = 'ai' | 'kit';
 export type StartAction = 'video' | 'like' | 'recording' | 'sheet' | 'templates' | 'blank' | 'file' | 'paper-template';
-interface Option { id: string; title: string; text: string; icon: ReactNode; needs?: Needs; action: StartAction | 'website' }
+interface Option { id: string; title: string; text: string; icon: ReactNode; needs?: Needs; action: StartAction | 'website' | 'chat' }
 
 const icon = (d: ReactNode) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 
 const HAVE: Option[] = [
+  { id: 'chat', title: 'An answer from ChatGPT or Gemini', text: 'Copy a request for any chat AI, paste its answer here.', action: 'chat',
+    icon: icon(<><path d="M4 5h16v11H10l-5 4v-4H4z" /><path d="M8.5 9h7M8.5 12h4.5" /></>) },
   { id: 'website', title: 'A website', text: 'Its real words, colours, fonts and screenshots.', needs: 'ai', action: 'website',
     icon: icon(<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" /></>) },
   { id: 'video', title: 'A long video', text: 'The best moments, cut into a reel.', needs: 'kit', action: 'video',
@@ -91,11 +95,15 @@ export function StartDialog(props: {
   onLibrary: () => void;
   /** A style picked in the Style library: go to its "Make it in …" step. */
   pickStyle?: { id: string; n: number } | null;
+  /** Open on the "Make it with ChatGPT or Gemini" step. */
+  chat?: boolean;
+  /** A chat AI's answer, read and ready to open as a new scene. */
+  onAnswer: (r: Opened) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   /** This visit's tip, for someone who has been here before (and has not hidden tips). */
   const [tip, setTip] = useState<Capability | null>(() => (welcomeSeen() && !tipsOff() ? nextTip() : null));
-  const [step, setStep] = useState<'pick' | 'describe' | 'website' | 'paper' | 'style'>('pick');
+  const [step, setStep] = useState<'pick' | 'describe' | 'website' | 'paper' | 'style' | 'chat'>('pick');
   const [text, setText] = useState('');
   const [url, setUrl] = useState('');
   const [formatId, setFormatId] = useState(START_FORMATS[0].id);
@@ -111,7 +119,7 @@ export function StartDialog(props: {
     if (!d) return;
     if (props.open && !d.open) {
       d.showModal();
-      setStep('pick');
+      setStep(props.chat ? 'chat' : 'pick');
       setHidden(startHidden());
       setStyleId(props.styleId);
       kitStatus().then(() => workspaceAvailable()).then((ok) => (ok ? listProjects() : null))
@@ -125,6 +133,9 @@ export function StartDialog(props: {
   useEffect(() => {
     if (props.open) ref.current?.querySelector<HTMLElement>('input:not([type="checkbox"]):not([type="radio"]), textarea')?.focus();
   }, [props.open, step]);
+
+  // Asked for from a tip or What's new while the box is already open.
+  useEffect(() => { if (props.chat && props.open) setStep('chat'); }, [props.chat, props.open]);
 
   // A style chosen in the Style library (opened from here or from the menu) lands on its own step.
   useEffect(() => {
@@ -145,7 +156,7 @@ export function StartDialog(props: {
     setText('');
     setUrl('');
   };
-  const choose = (o: Option) => { if (o.action === 'website') { setText(''); setStep('website'); } else props.onAction(o.action); };
+  const choose = (o: Option) => { if (o.action === 'website') { setText(''); setStep('website'); } else if (o.action === 'chat') setStep('chat'); else props.onAction(o.action); };
   const aiNeed = missing('ai', props.status);
 
   const options = (title: string, list: Option[]) => (
@@ -172,7 +183,7 @@ export function StartDialog(props: {
       onClick={(e) => { if (e.target === ref.current) props.onClose(); }}>
       <div className="export-inner">
         <header className="export-head">
-          <h2 id="start-title">{step === 'pick' ? 'What do you want to make today?' : step === 'style' ? `Make it in ${picked?.name ?? 'this style'}` : step === 'website' ? 'Make it from a website' : step === 'paper' ? 'A paper cut-out explainer' : 'Make it from your idea'}</h2>
+          <h2 id="start-title">{step === 'pick' ? 'What do you want to make today?' : step === 'style' ? `Make it in ${picked?.name ?? 'this style'}` : step === 'website' ? 'Make it from a website' : step === 'paper' ? 'A paper cut-out explainer' : step === 'chat' ? 'Make it with ChatGPT or Gemini' : 'Make it from your idea'}</h2>
           <button type="button" className="icon-link" aria-label="Close" onClick={props.onClose}>×</button>
         </header>
 
@@ -188,7 +199,7 @@ export function StartDialog(props: {
                     placeholder="A reel showing how to book an appointment in two taps" />
                   <button type="submit" className="btn primary" disabled={!text.trim()}>Continue</button>
                 </div>
-                {aiNeed && <p className="start-need">{kitify(aiNeed)}: the AI builds this one.</p>}
+                {aiNeed && <p className="start-need">{kitify(aiNeed)}: the AI builds this one. Nothing installed? <button type="button" className="link-btn" onClick={() => setStep('chat')}>Make it with ChatGPT or Gemini</button></p>}
               </form>
               {options('Start from something you have', HAVE)}
               {options('Start from a design', DESIGN)}
@@ -238,6 +249,8 @@ export function StartDialog(props: {
               <button type="button" className="link-btn" onClick={props.onNews}>See what's new</button>
             </aside>
           </div>
+        ) : step === 'chat' ? (
+          <ChatStep about={text} onAbout={setText} format={format} onFormat={setFormatId} seconds={seconds} onSeconds={setSeconds} onBack={() => setStep('pick')} onAnswer={props.onAnswer} />
         ) : (
           <form className="start-form" onSubmit={(e) => { e.preventDefault(); create(); }}>
             {step === 'website' ? (

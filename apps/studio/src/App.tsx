@@ -23,6 +23,7 @@ import type { LayoutIssue } from '@unysonplus/scene-player/layout';
 import { clipEase, framesOf, isKeyframes, setKey, valueAt, writeFrames } from './lib/keyframes';
 import { addMarker } from './lib/markers';
 import { clearShareHash, hasSharedScene, readSharedScene } from './lib/share';
+import { hasOutlineLink, openedNote, readOutlineLink, readSceneText, type Opened } from './lib/openScene';
 import { addAudio, addSuggestedSounds, clearClipSounds, cleanSound, removeAudio, soundCounts, useSceneAudio } from './lib/audio';
 import { SoundLibrary } from './components/SoundLibrary';
 import { CameraInspector } from './components/CameraInspector';
@@ -379,9 +380,9 @@ export function App() {
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [firstRunOpen, setFirstRunOpen] = useState(false);
   const [firstRunStep, setFirstRunStep] = useState(0);
-  const [startOpen, setStartOpen] = useState(() => shouldShowStart(location.search));
+  const [startOpen, setStartOpen] = useState(() => shouldShowStart(location.search) && !hasOutlineLink());
   /** The welcome video: once, in front of the start box, for a first visit that did not come through a link. */
-  const [welcomeOpen, setWelcomeOpen] = useState(() => shouldShowStart(location.search) && !welcomeSeen());
+  const [welcomeOpen, setWelcomeOpen] = useState(() => shouldShowStart(location.search) && !hasOutlineLink() && !welcomeSeen());
   /** The mascot creator: open, and the Mascot layer it is changing (null: a new mascot). */
   const [mascotAsk, setMascotAsk] = useState<{ editId: string | null } | null>(null);
   const [physicsOpen, setPhysicsOpen] = useState(false);
@@ -392,7 +393,12 @@ export function App() {
   /** The Style library window, and a style picked in it to start something new in (the start box's step). */
   const [styleLibOpen, setStyleLibOpen] = useState(false);
   const [pickStyle, setPickStyle] = useState<{ id: string; n: number } | null>(null);
+  /** The start box opens on its "Make it with ChatGPT or Gemini" step (the File menu, a tip, What's new). */
+  const [startChat, setStartChat] = useState(false);
+  const [playAnswer, setPlayAnswer] = useState(false);
+  const openAnswerRef = useRef<(r: Opened) => void>(() => {});
   const [newsUnread, setNewsUnread] = useState(() => newsUnseen(readNewsSeen()));
+  const openChat = () => { setStartChat(true); setStartOpen(true); };
   const openNews = () => { setStartOpen(false); setNewsOpen(true); setNewsUnread(false); markNewsSeen(); };
   const tryNews = (a: NewsAction) => {
     setNewsOpen(false);
@@ -405,11 +411,13 @@ export function App() {
     else if (a === 'intro') setWelcomeOpen(true);
     else if (a === 'mascot') setMascotAsk({ editId: null });
     else if (a === 'device') insertDevice();
+    else if (a === 'chat') openChat();
     else setStartOpen(true);
   };
   const newTag = newsUnread ? 'New' : undefined;
   const tryCapability = (a: CapabilityAction) => {
     setCapsOpen(false);
+    if (a === 'chat') { openChat(); return; }
     if (a !== 'start' && a !== 'website') setStartOpen(false);
     if (a === 'start' || a === 'website') setStartOpen(true);
     else if (a === 'highlights') setHighlightsOpen(true);
@@ -481,6 +489,8 @@ export function App() {
       return;
     }
     let id: string | null = new URLSearchParams(location.search).get('project');
+    // A scene in the address itself (a share link, an AI's outline link) is what they came for, not last time's project.
+    if (!id && (hasSharedScene() || hasOutlineLink())) return;
     if (!id) try { id = localStorage.getItem(PROJECT_KEY); } catch { /* private window */ }
     if (!id) return;
     const want = id;
@@ -731,21 +741,15 @@ export function App() {
 
   const openProject = (file: File) => {
     file.text().then((text) => {
-      let data: unknown;
-      try {
-        data = JSON.parse(text);
-      } catch {
-        setNotice(`“${file.name}” isn't a scene file (not valid JSON).`);
-        return;
-      }
-      const r = validateScene(data);
+      const r = readSceneText(text);
       if (!r.ok) {
         setNotice(`“${file.name}” can't be opened: ${r.errors[0]}`);
         return;
       }
       commit(r.scene);
       setSelection({ layerId: null, clipId: null });
-      setNotice(`Opened “${file.name}”. Undo to go back to the previous scene.`);
+      if (r.from === 'outline') post({ type: 'seek', time: 0 });
+      setNotice(`Opened “${file.name}”. ${openedNote(r) || 'Undo to go back to the previous scene.'}`);
     });
   };
 
@@ -977,6 +981,20 @@ export function App() {
     return () => window.removeEventListener('hashchange', open);
   }, [commit, post]);
 
+  // Opened from a link a chat AI wrote (#outline=…): build the video it describes, and play it.
+  useEffect(() => {
+    const open = () => {
+      if (!hasOutlineLink()) return;
+      const r = readOutlineLink(location.hash);
+      clearShareHash();
+      if (!r.ok) { setNotice(`This link can't be opened: ${r.errors[0]}.`); return; }
+      openAnswerRef.current(r);
+    };
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, []);
+
   /** A clean slate. One undo step, so nothing is lost. */
   const startNew = useCallback(() => {
     commit(blankScene(latest.current.scene));
@@ -1044,6 +1062,23 @@ export function App() {
     fromStart.current = false;
     if (projectRef.current) closeFolderProject();
   }, [closeFolderProject]);
+  /** A scene from an AI's answer (pasted in the start box, or in a link): a new scene of its own, from its start. */
+  const openAnswer = useCallback((r: Opened) => {
+    if (projectRef.current) closeFolderProject();
+    commit(r.scene);
+    setScope(null);
+    setSelection({ layerId: null, clipId: null });
+    post({ type: 'seek', time: 0 });
+    setNotice(`${r.scene.title ? `“${r.scene.title}”. ` : ''}${openedNote(r) || 'Click any words or picture to change them.'} Undo brings back what you had.`);
+    setPlayAnswer(true);
+  }, [closeFolderProject, commit, post]);
+  openAnswerRef.current = openAnswer;
+  // It plays by itself once, as soon as the stage has the new scene (a link opens before the stage is ready).
+  useEffect(() => {
+    if (!playAnswer || !ready) return;
+    const t = setTimeout(() => { setPlayAnswer(false); post({ type: 'seek', time: 0 }); post({ type: 'play' }); }, 600);
+    return () => clearTimeout(t);
+  }, [playAnswer, ready, post]);
   /** The guide follows the first scene made here, from "Change the words". */
   const guideFirstScene = useCallback(() => {
     if (!shouldShowFirstRun()) return;
@@ -1234,6 +1269,7 @@ export function App() {
       { label: 'New', onSelect: startNew, hint: 'An empty scene (same screen sizes and fonts). Undo brings back the current one.' },
       { label: 'New from template…', onSelect: () => setTemplatesOpen(true), hint: 'A finished scene by goal (website hero, product reveal, pricing, explainer…) in the style you pick' },
       { label: 'Open…', onSelect: () => openRef.current?.click() },
+      { label: 'From ChatGPT or Gemini…', onSelect: openChat, hint: 'Copy a request for any chat AI, then paste its answer' },
       { label: 'New from a screencast…', onSelect: () => screencastRef.current?.click(), hint: 'Pick a recording\'s video.mp4 and actions.json (AI Dev Kit: studio-cli record): a scene that zooms to each step' },
       { label: 'Save', shortcut: `${mod}S`, onSelect: saveProject, hint: project ? 'Into the project folder (it also saves as you work)' : 'Downloads the scene file (open a project to keep it in a folder)' },
       { label: 'Copy scene file', onSelect: copySceneFile, hint: 'The scene as text, for pasting into a bug report or a message (pictures and sound kept in the scene make it long)' },
@@ -1721,7 +1757,8 @@ export function App() {
       <LikeThisDialog open={likeOpen} onClose={() => { fromStart.current = false; setLikeOpen(false); }}
         onBrief={(r) => { leaveForNew(); setLikeOpen(false); setQueued({ text: r.about, brief: r.brief, context: r.context, scope: 'new' }); openAssist(true); setNotice(`How the video is made: ${r.summary} AI assist is making yours.`); }} />
       <ShortcutsDialog open={keysOpen} onClose={() => setKeysOpen(false)} />
-      <StartDialog open={startOpen} onClose={() => { setStartOpen(false); setPickStyle(null); }} onLibrary={() => setStyleLibOpen(true)} pickStyle={pickStyle} status={kit} agent={canUseAgent} styles={allStyles} styleId={aiStyle}
+      <StartDialog open={startOpen} onClose={() => { setStartOpen(false); setPickStyle(null); setStartChat(false); }} chat={startChat}
+        onAnswer={(r) => { setStartOpen(false); setStartChat(false); openAnswer(r); guideFirstScene(); }} onLibrary={() => setStyleLibOpen(true)} pickStyle={pickStyle} status={kit} agent={canUseAgent} styles={allStyles} styleId={aiStyle}
         currentTitle={scene === DEMO || !scene.layers.length ? '' : scene.title || 'This scene'} projectOpen={!!project}
         onAi={startWithAi} onProject={(id) => { setStartOpen(false); openFolderProject(id); }}
         onAllProjects={() => { setStartOpen(false); setProjectsOpen(true); }} onNews={openNews} onIntro={() => setWelcomeOpen(true)}

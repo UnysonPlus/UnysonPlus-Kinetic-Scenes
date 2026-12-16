@@ -2,17 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import { validateScene } from '@unysonplus/scene-player/validate';
 import type { Scene } from '@unysonplus/scene-player/types';
 import { formatScene } from '../lib/format';
+import { openedNote, problemsForAi, readSceneText } from '../lib/openScene';
 import { kitify } from './KitLink';
+import { CopyButton } from './CopyButton';
 
 /**
  * The scene file as text. It follows the editor while you are not typing in it; a valid edit here
  * becomes an ordinary (undoable) change, and while the text is invalid the problems are listed and
- * the scene stays as it was.
+ * the scene stays as it was. An outline, or a whole chat answer with a scene in it, works here too.
  */
 export function ScenePanel(props: { scene: Scene; onCommit: (scene: Scene) => void }) {
   const [text, setText] = useState(() => formatScene(props.scene));
   const [errors, setErrors] = useState<string[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [built, setBuilt] = useState('');
   const focused = useRef(false);
   const lastCommitted = useRef(props.scene);
 
@@ -35,20 +38,16 @@ export function ScenePanel(props: { scene: Scene; onCommit: (scene: Scene) => vo
   useEffect(() => {
     if (!focused.current) return;
     const t = setTimeout(() => {
-      let data: unknown;
-      try {
-        data = JSON.parse(text);
-      } catch (err) {
-        setErrors([`Not valid JSON: ${(err as Error).message}`]);
-        return;
-      }
-      const r = validateScene(data);
-      setErrors(r.errors);
-      setWarnings(r.warnings);
-      if (r.ok && JSON.stringify(r.scene) !== JSON.stringify(props.scene)) {
+      const r = readSceneText(text);
+      setErrors(r.ok ? [] : r.errors);
+      setWarnings(r.ok ? r.warnings : []);
+      if (!r.ok) return;
+      if (JSON.stringify(r.scene) !== JSON.stringify(props.scene)) {
         lastCommitted.current = r.scene;
         props.onCommit(r.scene);
       }
+      // An outline becomes the scene it describes, so show that scene: what is typed next is an edit of it.
+      if (r.from === 'outline') { setText(formatScene(r.scene)); setBuilt(openedNote(r)); }
     }, 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -60,7 +59,8 @@ export function ScenePanel(props: { scene: Scene; onCommit: (scene: Scene) => vo
 
   return (
     <div className="scenefile">
-      <p className="panel-help">The whole scene as JSON. Edit it directly, or keep it open to see what the editor writes.</p>
+      <p className="panel-help">The whole scene as JSON. Edit it directly, or paste over it: a scene file, an outline, or the whole answer of ChatGPT, Gemini or any other AI.</p>
+      {built && !errors.length && <p className="panel-help" role="status">{built}</p>}
       <div className={`status status-${state}`} role="status">
         <span className="status-dot" aria-hidden="true" />
         {errors.length
@@ -73,6 +73,7 @@ export function ScenePanel(props: { scene: Scene; onCommit: (scene: Scene) => vo
           {warnings.map((w) => <li key={`w${w}`} className="issue-warn">{kitify(w)}</li>)}
         </ul>
       )}
+      {errors.length > 0 && <CopyButton text={problemsForAi(errors)} label="Copy the problems for your AI" />}
       <label htmlFor="scene-json" className="sr-only">Scene file (JSON)</label>
       <textarea
         id="scene-json"

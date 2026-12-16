@@ -2,14 +2,15 @@
  * What's new: the list behind Help › What's new and the start screen. Add new features at the top and change NEWS_ID:
  * that brings the New tags back for everyone until they open the list.
  */
-export type NewsAction = 'chart' | 'listen' | 'physics' | 'paper' | 'swarm' | 'export' | 'translate' | 'intro' | 'mascot' | 'device';
+export type NewsAction = 'chart' | 'listen' | 'physics' | 'paper' | 'swarm' | 'export' | 'translate' | 'intro' | 'mascot' | 'device' | 'chat';
 export interface NewsItem { id: string; title: string; /** A few words for the start screen. */ short: string; text: string; doc: string; action?: NewsAction }
 
 const DOCS = 'https://docs.unysonplus.com/kinetic-scenes/';
 
-export const NEWS_ID = '2026-12-13-rerender';
+export const NEWS_ID = '2026-12-16-chat-ai';
 
 export const WHATS_NEW: NewsItem[] = [
+  { id: 'chat-ai', title: 'Videos from ChatGPT or Gemini', short: 'Copy a request, paste the answer', text: 'Any chat AI can now make a video here, with nothing to install. Start something new › An answer from ChatGPT or Gemini gives you a request to copy into ChatGPT, Gemini or another chat app. Paste its answer back and the video is built and plays: designed beats in your colours, with words sized to fit and coloured to read. The same answer also opens with File › Open, in the Scene file tab, or from a link the AI writes. If something in it is wrong, you get the problems in plain words to paste back to the AI. (Each AI has its own plan.)', doc: `${DOCS}chatgpt-and-gemini`, action: 'chat' },
   { id: 'rerender', title: 'Render again, only what changed', short: 'A small fix renders in seconds', text: 'Export › Video with the AI Dev Kit now keeps the last render of each scene in pieces of 3 seconds. Render the same scene again after a change and only the pieces whose pictures changed are rendered; the rest are reused and the sound is mixed afresh. Fix one act of a reel and you wait for that act, not the whole video. With nothing changed in the pictures (a new music track, a volume), the new video is ready in seconds.', doc: `${DOCS}export#video` },
   { id: 'line-chart', title: 'Line charts that draw themselves', short: 'Paste numbers, watch them grow', text: 'Tools › Line chart from numbers: paste your numbers (a label and a value a line, or two columns from a spreadsheet) and a chart draws itself. A dot rides the tip of the line, each value pops up the moment the line reaches it, and with more points than fit, the view follows the line as it draws. Everything is ordinary layers and clips you can change.', doc: `${DOCS}line-charts`, action: 'chart' },
   { id: 'review-in-one-go', title: 'Review in one go', short: 'Storyboard, fast moves, the brief', text: 'Before a render, your AI agent (or you, with the AI Dev Kit) can now make a whole review of a scene in one step: a storyboard of 16 frames across the video, close-ups of its four fastest moves caught mid-move, where a smear or words too fast to read show, and a frame for each point the video must make. A point the scene never shows or says is flagged, so nothing from the brief gets left out.', doc: 'https://docs.unysonplus.com/kinetic-scenes/video-checks#review-in-one-go' },

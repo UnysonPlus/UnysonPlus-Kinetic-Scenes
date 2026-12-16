@@ -21,6 +21,7 @@ export { PRESET_CATALOG, CATEGORY_LABELS } from ${JSON.stringify(join(root, 'pac
 export { SFX_CATALOG } from ${JSON.stringify(join(root, 'packages/player/src/sfx.ts'))};
 export { MOTION_RULES } from ${JSON.stringify(join(root, 'apps/studio/src/lib/motionRules.ts'))};
 export { BUILT_IN_STYLES, styleBrief } from ${JSON.stringify(join(root, 'apps/studio/src/lib/styles.ts'))};
+export { OUTLINE_GUIDE } from ${JSON.stringify(join(root, 'apps/studio/src/lib/chatPrompt.ts'))};
 `);
 const bundled = join(tmpdir(), `upw-skill-${process.pid}.mjs`);
 await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', outfile: bundled, logLevel: 'error', absWorkingDir: join(root, 'apps/studio') });
@@ -56,16 +57,20 @@ for (const st of m.BUILT_IN_STYLES) styles += `\n## ${st.name}\n\n${m.styleBrief
 
 const rules = `# Motion rules\n\nThe rules the Studio's own AI follows (Studio ${version}).\n\n\`\`\`text\n${m.MOTION_RULES}\n\`\`\`\n`;
 
+// outline.md: the short way, for a chat AI with no tools. The same text the start box copies.
+const outline = `# The outline: a video from a few lines\n\nThe format for an AI in a chat (ChatGPT, Gemini, Claude or any other) with no tools: a small JSON object that Kinetic Scenes\n(Studio ${version}) designs, animates and opens by itself. For full control over every layer, write\n[the whole scene file](scene-format.md) instead.\n\n\`\`\`text\n${m.OUTLINE_GUIDE}\n\`\`\`\n`;
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'reference'), { recursive: true });
 writeFileSync(join(out, 'SKILL.md'), readFileSync(join(root, 'skill-src/SKILL.md'), 'utf8').replace(/\{\{VERSION\}\}/g, version));
 writeFileSync(join(out, 'reference/scene-format.md'), readFileSync(join(root, 'skill-src/scene-format.md'), 'utf8'));
+writeFileSync(join(out, 'reference/outline.md'), outline);
 writeFileSync(join(out, 'reference/presets.md'), presets);
 writeFileSync(join(out, 'reference/motion-rules.md'), rules);
 writeFileSync(join(out, 'reference/sounds.md'), sounds);
 writeFileSync(join(out, 'reference/styles.md'), styles);
 // A page for people, and plain links for AIs.
-const files = ['SKILL.md', 'reference/scene-format.md', 'reference/presets.md', 'reference/motion-rules.md', 'reference/styles.md', 'reference/sounds.md'];
+const files = ['SKILL.md', 'reference/outline.md', 'reference/scene-format.md', 'reference/presets.md', 'reference/motion-rules.md', 'reference/styles.md', 'reference/sounds.md'];
 writeFileSync(join(out, 'index.html'), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kinetic Scenes skill</title>
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:3rem auto;padding:0 1rem;color:#1f2933}code{background:#f2f4f7;padding:.1em .3em;border-radius:4px}</style></head><body>
 <h1>The Kinetic Scenes skill</h1>
@@ -80,6 +85,7 @@ const LLMS = [
   '> A free motion-graphics and video animation maker that runs in the browser: website heroes, explainer videos, product tours and social reels, built from ready-made presets on a timeline and exported as plain HTML for a website or as an MP4 video. No account and no install. Scenes are JSON data, so an AI can write them.',
   '',
   '- App: https://kinetic-scenes.unysonplus.com/ (works best on a computer; on a phone you can look around and play scenes)',
+  '- **For AIs: how to write a video for it:** https://docs.unysonplus.com/kinetic-scenes/for-ai',
   '- Manual: https://docs.unysonplus.com/kinetic-scenes/',
   '- Everything it can do, with prompts to try: https://docs.unysonplus.com/kinetic-scenes/start-screen#what-kinetic-scenes-can-do',
   '- Free AI Dev Kit (connects Claude Code, Codex or Cursor; adds voice-overs, footage, pictures, checks and video export on your computer): https://github.com/UnysonPlus/UnysonPlus-AI-Dev-Kit',
@@ -87,7 +93,11 @@ const LLMS = [
   '',
   '## Making a scene from a chat (no tools)',
   '',
-  'Write the whole scene file as one JSON code block (see the skill below). The person opens the app on a computer, pastes it into the Scene file tab (it applies when valid and lists any problems to send back), or saves it as scene.json and uses File > Open.',
+  'Write an **outline**: a small JSON object with a list of beats. The app designs and animates it. Everything you need is here:',
+  '',
+  m.OUTLINE_GUIDE,
+  '',
+  'For full control over every layer and move, write the whole scene file instead (reference/scene-format.md and reference/presets.md below). The app opens both the same way: the start box, File > Open, or pasted over the text in the Scene file tab. Problems are listed for you to fix.',
   '',
   '## Making a scene as an agent (with tools)',
   '',
@@ -99,6 +109,17 @@ const LLMS = [
   '',
 ];
 writeFileSync(join(root, 'apps/studio/public/llms.txt'), LLMS.join('\n'));
+
+// The kit builds outlines too (from-beats, scene_from_beats): its studio-beats.mjs is this repository's outline.ts with
+// the types taken out, so the Studio and the kit always make the same video from the same outline.
+const kitBeats = join(process.env.UPW_KIT_DIR || resolve(root, '../../UnysonPlus-AI-Dev-Kit'), 'assembled/UnysonPlus-Capture-Service/tools/design-capture/studio-beats.mjs');
+if (existsSync(kitBeats)) {
+  const ts = (await import('typescript')).default;
+  const js = ts.transpileModule(readFileSync(join(root, 'apps/studio/src/lib/outline.ts'), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+  const [licence, ...rest] = js.split(/\r?\n/);
+  writeFileSync(kitBeats, [licence, '// GENERATED from apps/studio/src/lib/outline.ts (Kinetic Scenes) by its scripts/build-skill.mjs. Change it there.', ...rest].join('\n'));
+  console.log(`outline: written to ${kitBeats}`);
+}
 
 // The AI Dev Kit beside this repository gets a copy (Github Repository/<this> → ../../UnysonPlus-AI-Dev-Kit).
 const kit = process.env.UPW_KIT_DIR || resolve(root, '../../UnysonPlus-AI-Dev-Kit');
