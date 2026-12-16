@@ -27,24 +27,54 @@ export function ChatStep(props: {
   const [pictures, setPictures] = useState<Record<string, string>>({});
   const [pictureError, setPictureError] = useState('');
   const wanted = useMemo(() => { const r = answer.trim() ? readSceneText(answer) : null; return r?.ok ? r.missing : []; }, [answer]);
-  /** One file goes to the picture it was chosen for; several at once find their places by name. */
+  const [fileName, setFileName] = useState('');
+  const [dropping, setDropping] = useState(false);
+  const finish = (r: Opened, own: Record<string, string>) => {
+    setAnswer(''); setErrors([]); setPictures({}); setFileName('');
+    props.onAnswer(withPictures(r, own));
+  };
+  /** Reads picture files for the names the answer uses: one file goes to `name`, several find their places by name. */
+  const readPictures = async (names: string[], files: File[], name?: string) => {
+    const base = (s: string) => (s.split(/[\\/]/).pop() || s).toLowerCase();
+    const own: Record<string, string> = {};
+    for (const file of files) {
+      const to = names.find((n) => base(n) === base(file.name) && files.length > 1) ?? (files.length === 1 ? name ?? names.find((n) => base(n) === base(file.name)) ?? (names.length === 1 ? names[0] : undefined) : undefined);
+      if (!to) { setPictureError(`${file.name} does not match a picture in this video. Use the Choose button beside the one it is for.`); continue; }
+      try { own[to] = await pictureFile(file); } catch { setPictureError(`${file.name} is not a picture this browser can open.`); }
+    }
+    return own;
+  };
   const addPictures = async (name: string, files: File[]) => {
     setPictureError('');
-    const base = (s: string) => (s.split(/[\\/]/).pop() || s).toLowerCase();
-    for (const file of files) {
-      const to = files.length === 1 ? name : wanted.find((w) => base(w) === base(file.name));
-      if (!to) continue;
-      try { const src = await pictureFile(file); setPictures((p) => ({ ...p, [to]: src })); } catch { setPictureError(`${file.name} is not a picture this browser can open.`); }
-    }
+    const own = await readPictures(wanted, files, name);
+    setPictures((p) => ({ ...p, ...own }));
+  };
+  /** The AI's file, uploaded or dropped here, alone or with the pictures it uses. It opens at once when nothing is missing. */
+  const addFiles = async (files: File[]) => {
+    setPictureError('');
+    const photos = files.filter((f) => f.type.startsWith('image/'));
+    const doc = files.find((f) => !photos.includes(f));
+    if (!doc && !answer.trim()) { if (photos.length) setPictureError('That is a picture. Add the AI’s .json file first, then the pictures it uses.'); return; }
+    if (doc && doc.size > 30_000_000) { setPictureError(`${doc.name} is too big to be a scene. Choose the .json file the AI made.`); return; }
+    const text = doc ? await doc.text() : answer;
+    if (doc) { setAnswer(text); setFileName(doc.name); setPictures({}); setErrors([]); }
+    const r = readSceneText(text);
+    if (!r.ok) { setErrors(r.errors); return; }
+    const own = { ...(doc ? {} : pictures), ...(await readPictures(r.missing, photos)) };
+    setPictures(own);
+    if (doc && r.missing.every((n) => own[n])) finish(r, own);
   };
   const format = FORMATS.find((f) => f.id === props.format.id) ?? FORMATS[0];
   const prompt = chatPrompt({ about: props.about, format: format.video!.formats[0], seconds: props.seconds });
   const open = (text = answer) => {
     const r = readSceneText(text);
-    if (r.ok) { setAnswer(''); setErrors([]); setPictures({}); props.onAnswer(withPictures(r, pictures)); } else setErrors(r.errors);
+    if (r.ok) finish(r, pictures); else setErrors(r.errors);
   };
   return (
-    <div className="start-form chat-step">
+    <div className={`start-form chat-step${dropping ? ' dropping' : ''}`}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropping(true); } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
+      onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDropping(false); void addFiles([...e.dataTransfer.files]); } }}>
       <section aria-labelledby="chat-ask">
         <h3 id="chat-ask">1. Ask your AI</h3>
         <label htmlFor="chat-about">What is the video about?</label>
@@ -70,13 +100,19 @@ export function ChatStep(props: {
         </div>
       </section>
       <section aria-labelledby="chat-answer-h">
-        <h3 id="chat-answer-h">2. Paste its answer</h3>
-        <label htmlFor="chat-answer" className="sr-only">The AI's answer</label>
+        <h3 id="chat-answer-h">2. Add its answer</h3>
+        <div className="chat-row">
+          <label className="btn file-btn">Upload its .json file
+            <input type="file" accept=".json,.txt,.md,application/json,text/plain" onChange={(e) => { void addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+          </label>
+          <span className="start-note" aria-live="polite">{fileName ? `Added ${fileName}.` : 'or drop the file here, when your AI gives you one.'}</span>
+        </div>
+        <label htmlFor="chat-answer">Or paste its whole answer</label>
         <textarea id="chat-answer" className="notes-text" rows={6} value={answer} spellCheck={false} placeholder="The whole answer, or just its block of JSON"
-          onChange={(e) => { setAnswer(e.target.value); setErrors([]); }} aria-invalid={errors.length > 0} aria-describedby={errors.length ? 'chat-errors' : undefined} />
+          onChange={(e) => { setAnswer(e.target.value); setErrors([]); setFileName(''); }} aria-invalid={errors.length > 0} aria-describedby={errors.length ? 'chat-errors' : undefined} />
         {errors.length > 0 && (
           <div id="chat-errors" className="chat-errors" role="alert">
-            <p>That answer has {errors.length === 1 ? 'a problem' : `${errors.length} problems`}. Copy this back to your AI and paste its new answer:</p>
+            <p>That answer has {errors.length === 1 ? 'a problem' : `${errors.length} problems`}. Copy this back to your AI, then add its new answer:</p>
             <ul className="issues">{errors.slice(0, 6).map((e) => <li key={e} className="issue-error">{e}</li>)}{errors.length > 6 && <li>and {errors.length - 6} more</li>}</ul>
             <CopyButton text={problemsForAi(errors)} label="Copy the problems for your AI" />
           </div>
@@ -97,9 +133,9 @@ export function ChatStep(props: {
               </li>
             ))}
           </ul>
-          {pictureError && <p className="issue-error" role="alert">{pictureError}</p>}
         </section>
       )}
+      {pictureError && <p className="issue-error" role="alert">{pictureError}</p>}
       <p className="start-note">This makes videos from words, colours and your own pictures. For voice-overs, stock footage and the AI checking its own work, use an agent with the free AI Dev Kit.</p>
       <div className="start-actions">
         <button type="button" className="btn" onClick={props.onBack}>Back</button>

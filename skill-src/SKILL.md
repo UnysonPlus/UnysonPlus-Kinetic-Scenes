@@ -34,7 +34,7 @@ Give either one as **one JSON code block**, then tell the person:
 
 1. Open https://kinetic-scenes.unysonplus.com/ (on a computer, to edit it; a phone plays it).
 2. In the start box choose **An answer from ChatGPT or Gemini** (also File › From ChatGPT or Gemini…), paste the whole
-   answer and press **Open it**. If it lists problems, they paste them back to you: fix them and send the whole JSON again.
+   answer and press **Open it**, or click **Upload its .json file**. If it lists problems, they paste them back to you: fix them and send the whole JSON again.
 3. Or save the JSON as a file and use **File › Open…**, or paste it over the text in the **Scene file** tab.
 
 If you can run code, also give a link that opens an outline in one click:

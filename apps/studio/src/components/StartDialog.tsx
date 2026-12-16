@@ -26,7 +26,7 @@ interface Option { id: string; title: string; text: string; icon: ReactNode; nee
 const icon = (d: ReactNode) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 
 const HAVE: Option[] = [
-  { id: 'chat', title: 'An answer from ChatGPT or Gemini', text: 'Copy a request for any chat AI, paste its answer here.', action: 'chat',
+  { id: 'chat', title: 'An answer from ChatGPT or Gemini', text: 'Copy a request for any chat AI, add its answer or file here.', action: 'chat',
     icon: icon(<><path d="M4 5h16v11H10l-5 4v-4H4z" /><path d="M8.5 9h7M8.5 12h4.5" /></>) },
   { id: 'website', title: 'A website', text: 'Its real words, colours, fonts and screenshots.', needs: 'ai', action: 'website',
     icon: icon(<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" /></>) },

@@ -1255,6 +1255,7 @@ dialog.start-dialog.is-step { width: min(660px, calc(100vw - 32px)); }
 .chat-step section > label { font-size: 12px; font-weight: 600; color: var(--muted); }
 .chat-step .notes-text { min-height: 0; }
 .chat-step #chat-about { font-family: inherit; }
+.chat-step.dropping { outline: 2px dashed var(--accent); outline-offset: 8px; border-radius: 8px; }
 .chat-pictures { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .chat-pictures li { display: flex; align-items: center; gap: 12px; }
 .chat-pictures li > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
