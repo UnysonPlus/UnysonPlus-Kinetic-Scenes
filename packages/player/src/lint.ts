@@ -219,6 +219,9 @@ export function lintScene(input: Scene): LintIssue[] {
     for (let i = 1; i < movers.length; i++) {
       const a = movers[i - 1];
       const b = movers[i];
+      // Count up only swaps the digits, so it can run while the number fades or moves in; not during another text effect.
+      const counts = (c: Clip) => c.preset === 'text-count';
+      if ((counts(a) && presetMeta[b.preset]?.category !== 'text') || (counts(b) && presetMeta[a.preset]?.category !== 'text')) continue;
       if (b.start < a.start + a.duration - 0.02) {
         const at = Math.round((a.start + a.duration) * 100) / 100;
         issues.push({

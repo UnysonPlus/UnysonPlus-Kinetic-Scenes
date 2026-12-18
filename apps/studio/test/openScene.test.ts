@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { findJson, openedNote, withPictures, problemsForAi, readOutlineLink, readScene, readSceneText } from '../src/lib/openScene.ts';
 import { OUTLINE_GUIDE, chatPrompt } from '../src/lib/chatPrompt.ts';
 import { KINDS } from '../src/lib/outline.ts';
+import { lintScene } from '@unysonplus/scene-player/lint';
 import { PRESET_CATALOG } from '@unysonplus/scene-player/catalog';
 
 /** A real answer from a chat app (its own invented coffee brand), which the Studio used to refuse. */
@@ -59,6 +60,44 @@ test('what cannot be opened says why, in words an AI can act on', () => {
   assert.match(bad, /Beat 2: "items" must be a list/);
   assert.match(bad, /close beat must be the last/);
   assert.match(problemsForAi(['a', 'b']), /- a\n- b$/);
+});
+
+test('numbers, charts and timelines open, however an AI writes them', () => {
+  const beats = [
+    { kind: 'number', text: '87%', sub: 'leave a slow page' }, { kind: 'number', text: '12,500+' },
+    { kind: 'chart', text: 'Sales', labels: ['Jan', 'Feb'], values: ['$1,200', 2400.5], prefix: '$', highlight: 'jan' },
+    { kind: 'chart', chart: 'line', labels: ['A', 'B', 'C'], values: [-2, 0, 3.5], unit: '%' },
+    { kind: 'timeline', steps: [{ label: '2019', text: 'First shop' }, 'Step 2: Publish', 'Tell everyone'] },
+  ];
+  for (const format of ['16x9', '9x16', '1x1', '4x5']) {
+    const r = open(JSON.stringify({ format, beats }));
+    const words = r.scene.layers.flatMap((l) => (l.type === 'text' ? [l.text.replace(/\n/g, ' ')] : []));
+    for (const w of ['87%', '12,500+', '$1,200', '$2,400.5', '-2%', '3.5%', '2019', 'First shop', 'Step 2', 'Publish', 'Tell everyone']) assert.ok(words.includes(w), `${format}: ${w}`);
+    assert.doesNotMatch(JSON.stringify(r.scene.layers), /NaN|Infinity|null/);
+    for (const l of r.scene.layers) for (const c of l.clips) assert.ok(c.start + c.duration <= (l.end ?? r.scene.duration) + 0.01 || c.preset === 'drift', `${format} ${l.name}: ${c.preset} ends after its beat`);
+  }
+});
+
+test('a number may count up while it fades in, but not while another text effect runs', () => {
+  const r = open(JSON.stringify({ format: '16x9', beats: [{ kind: 'number', text: '87%' }, { kind: 'timeline', steps: ['2019: First shop', '2024: Second shop'] }] }));
+  const clash = (s: typeof r.scene) => lintScene(s).filter((i) => i.id.startsWith('overlap:')).length;
+  assert.equal(clash(r.scene), 0);
+  assert.doesNotMatch(lintScene(r.scene).map((i) => i.message).join(), /more than a second/);
+  const typed = structuredClone(r.scene);
+  for (const l of typed.layers) if (l.name === 'Number') l.clips.find((c) => c.preset === 'fade')!.preset = 'text-scramble';
+  assert.equal(clash(typed), 1);
+});
+
+test('a chart or timeline that cannot be drawn says why', () => {
+  const bad = (beat: object) => refused(JSON.stringify({ beats: [beat] }));
+  assert.match(bad({ kind: 'number', text: 'Lots' }), /needs a number/);
+  assert.match(bad({ kind: 'chart', labels: ['A', 'B'], values: [1, 'many'] }), /must be a number/);
+  assert.match(bad({ kind: 'chart', labels: ['A'], values: [1, 2] }), /one of its "labels"/);
+  assert.match(bad({ kind: 'chart', labels: ['A', 'B'], values: [1, -2] }), /below zero/);
+  assert.match(bad({ kind: 'chart', labels: ['A', 'B'], values: [0, 0] }), /nothing to show/);
+  assert.match(bad({ kind: 'chart', labels: [...'ABCDEFGHI'], values: [1, 2, 3, 4, 5, 6, 7, 8, 9] }), /at most 8/);
+  assert.match(bad({ kind: 'timeline', steps: ['One'] }), /at least two/);
+  assert.match(bad({ kind: 'timeline', steps: [{}, {}] }), /must be/);
 });
 
 test('a picture named by file becomes a stand-in, and the person is told', () => {
