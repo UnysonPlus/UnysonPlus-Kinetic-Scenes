@@ -6,6 +6,7 @@ import { embedFonts } from '../lib/fonts';
 import { EditorSection } from './EditorSection';
 import { WebExportSection } from './WebExportSection';
 import { VideoSection } from './VideoSection';
+import { LogoSection, logoReveals } from './LogoSection';
 import { ShareSection } from './ShareSection';
 import { DownloadIcon } from './icons';
 import { footageIds, withFootage } from '../lib/footage';
@@ -22,7 +23,7 @@ const HEAVY_EMBED = 300 * 1024;
  * Export: a standalone page to download, or code to paste into any page. Built on the native dialog
  * element, so focus is trapped and Escape closes it without extra code.
  */
-type ExportTab = 'video' | 'page' | 'embed' | 'share' | 'editor' | 'folder';
+type ExportTab = 'video' | 'page' | 'embed' | 'share' | 'editor' | 'folder' | 'logo';
 
 export const ExportDialog = memoIgnoringCallbacks(function ExportDialog(props: {
   open: boolean;
@@ -41,12 +42,14 @@ export const ExportDialog = memoIgnoringCallbacks(function ExportDialog(props: {
   const [copied, setCopied] = useState(false);
   // One tab per way out. Sections stay mounted (only hidden), so a video export keeps running while you look at another tab.
   const isVideo = props.scene.mode === 'video';
+  const hasLogo = useMemo(() => logoReveals(props.scene).length > 0, [props.scene]);
   const tabs: Array<[ExportTab, string]> = [
     ...(isVideo ? [['video', 'Video'] as [ExportTab, string]] : []),
     ['page', 'Web page'], ['embed', 'Embed code'], ['share', 'Share link'],
     ...(!isVideo ? [['video', 'Video'] as [ExportTab, string]] : []),
     ...(isVideo ? [['editor', 'Other editors'] as [ExportTab, string]] : []),
     ['folder', 'Web folder'],
+    ...(hasLogo ? [['logo', 'Logo animation'] as [ExportTab, string]] : []),
   ];
   const [tab, setTab] = useState<ExportTab>(isVideo ? 'video' : 'page');
   const panel = (id: ExportTab) => ({ role: 'tabpanel' as const, id: `export-panel-${id}`, 'aria-labelledby': `export-tab-${id}`, hidden: tab !== id, className: 'export-panel' });
@@ -188,6 +191,7 @@ export const ExportDialog = memoIgnoringCallbacks(function ExportDialog(props: {
         </div>
         <div {...panel('share')}><ShareSection scene={props.scene} open={props.open} /></div>
         {isVideo && <div {...panel('editor')}><EditorSection project={props.project ?? null} onDone={props.onDone} /></div>}
+        {hasLogo && <div {...panel('logo')}><LogoSection scene={props.scene} fileName={props.fileName} onDone={props.onDone} /></div>}
         <div {...panel('folder')}><WebExportSection project={props.project ?? null} onDone={props.onDone} /></div>
 
         {error && <p className="export-error" role="alert">{kitify(error)}</p>}

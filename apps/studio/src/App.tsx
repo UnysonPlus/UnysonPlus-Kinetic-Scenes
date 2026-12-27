@@ -82,7 +82,7 @@ import type { VideoFormat } from '@unysonplus/scene-player/types';
 import { footageIds, getFootage, isWsFootage, probeVideo, putFootage } from './lib/footage';
 import { isRecording, screencastScene } from './lib/screencast';
 import { insertPiece } from './lib/pieces';
-import { logoLayer } from './lib/brand';
+import { logoEndCard, logoLayer } from './lib/brand';
 import { sortFormats } from './lib/videoMode';
 import { PiecesLibrary } from './components/PiecesLibrary';
 import { DEVICES, Preview, type Device } from './components/Preview';
@@ -1548,6 +1548,13 @@ export function App() {
                 commit({ ...s, layers: [...s.layers, layer] });
                 setSelection({ layerId: layer.id, clipId: null });
                 setNotice('Added your logo at the top. Drag it where it belongs.');
+              }}
+              onLogoEndCard={(logo, style) => {
+                const r = logoEndCard(latest.current.scene, logo, style);
+                commit(r.scene);
+                setSelection({ layerId: r.layerId, clipId: null });
+                post({ type: 'seek', time: r.scene.duration - 3 });
+                setNotice('Added a 3-second end card with your logo revealing itself. Change the reveal on its Logo reveal clip; Export › Logo animation saves it for a website.');
               }}
             />
           }

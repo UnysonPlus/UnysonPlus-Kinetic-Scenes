@@ -195,6 +195,30 @@ export function lintScene(input: Scene): LintIssue[] {
   }
   const video = isVideo(scene);
   const all = entries(scene);
+  // Logo reveal: Draw and Letters read an SVG's shapes. A bitmap logo gets a wipe or a pop instead, and a logo
+  // cropped by "cover" is drawn cropped.
+  for (const { layer: l } of all) {
+    if (l.type !== 'image') continue;
+    for (const c of l.clips) {
+      if (c.preset !== 'logo-reveal') continue;
+      const style = String(c.params?.style ?? 'draw');
+      const svg = /^data:image\/svg\+xml|^blob:|\.svgz?(?:[?#]|$)/i.test(l.src);
+      if ((style === 'draw' || style === 'letters') && !svg) {
+        issues.push({
+          id: `logo-bitmap:${l.id}:${c.id}`, severity: 'info', layerId: l.id, clipId: c.id,
+          message: `${l.name || l.id}: Logo reveal "${style === 'draw' ? 'Draw' : 'Letters'}" needs the logo as an SVG; this one is a bitmap, so it ${style === 'draw' ? 'wipes in' : 'pops in'} instead. Use the SVG of the logo, or pick Wipe, Circle or Pop.`,
+          fix: { label: style === 'draw' ? 'Use Wipe' : 'Use Pop', apply: (s) => mapLayer(s, l.id, (x) => ({ ...x, clips: x.clips.map((k) => (k.id === c.id ? { ...k, params: { ...k.params, style: style === 'draw' ? 'wipe' : 'pop' } } : k)) })) },
+        });
+      }
+      if (svg && l.fit === 'cover') {
+        issues.push({
+          id: `logo-cover:${l.id}:${c.id}`, severity: 'info', layerId: l.id, clipId: c.id,
+          message: `${l.name || l.id}: the logo is set to fill its box (Cover), which crops it. A logo usually wants Contain, so all of it shows.`,
+          fix: { label: 'Use Contain', apply: (s) => mapLayer(s, l.id, (x) => ({ ...x, fit: 'contain' })) },
+        });
+      }
+    }
+  }
   const spoken = spokenWords(scene);
   const bps = scene.stage.breakpoints;
   const safe = scene.stage.safeArea ?? 0.06;
@@ -374,7 +398,7 @@ export function lintScene(input: Scene): LintIssue[] {
   // Everything entering the same way reads as a template.
   // Craft: entrances that drag. A reveal over about 0.8 s reads as slow (counting, typing, drawing and
   // camera-like moves are meant to take time, so they are left out).
-  const SLOW_OK = new Set(['text-typewriter', 'text-count', 'text-scramble', 'keyframes', 'scroll', 'progress', 'follow-path', 'draw', 'code', 'morph', 'march', 'react']);
+  const SLOW_OK = new Set(['text-typewriter', 'text-count', 'text-scramble', 'keyframes', 'scroll', 'progress', 'follow-path', 'draw', 'code', 'morph', 'march', 'react', 'logo-reveal']);
   const slow = all.filter((e) => !copyOfList(e.layer.id)).flatMap((e) => e.layer.clips
     .filter((c) => dirOf(c) === 'in' && !SLOW_OK.has(c.preset) && ['text', 'reveal'].includes(presetMeta[c.preset]?.category ?? '') && c.duration > 1.1)
     .map((c) => ({ l: e.layer, c })));

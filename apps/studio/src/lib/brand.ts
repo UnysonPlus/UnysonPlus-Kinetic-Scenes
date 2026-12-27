@@ -88,6 +88,23 @@ export function logoLayer(scene: Scene, logo: string, id = 'logo'): Layer {
   return { id: lid, type: 'image', name: 'Logo', src: logo, alt: 'Logo', fit: 'contain', box: { x: 50, y: 12, w: 14, h: 8 }, clips: [{ id: `${lid}-in`, preset: 'fade', start: 0.1, duration: 0.6 }] } as Layer;
 }
 
+/**
+ * A logo end card: the brand's background over the last 3 seconds (the scene grows by that much) and the logo in
+ * the middle, revealing itself (an SVG draws its outline and fills; a bitmap wipes in). The same Logo reveal a
+ * website's preloader gets from Export › Logo animation.
+ */
+export function logoEndCard(scene: Scene, logo: string, style?: SceneStyle): { scene: Scene; layerId: string } {
+  const from = Math.round(scene.duration * 100) / 100, to = from + 3;
+  const base = logoLayer(scene, logo, 'end-logo');
+  const bgId = `${base.id}-bg`;
+  const bg = { id: bgId, type: 'shape', name: 'End card', shape: 'rect', fill: style?.palette.background || scene.stage.background || '#0d181a',
+    box: { x: 50, y: 50, w: 100, h: 100 }, start: from, end: to, clips: [{ id: `${bgId}-in`, preset: 'fade', start: from, duration: 0.4, params: { direction: 'in', y: 0 } }] } as Layer;
+  const isSvg = /^data:image\/svg\+xml|\.svgz?(?:[?#]|$)/i.test(logo);
+  const card = { ...base, name: 'End card logo', box: { x: 50, y: 50, w: 44, h: 24 }, start: from, end: to,
+    clips: [{ id: `${base.id}-reveal`, preset: 'logo-reveal', start: from + 0.3, duration: 2.2, params: { style: isSvg ? 'draw' : 'wipe' } }] } as Layer;
+  return { scene: { ...scene, duration: to, layers: [...scene.layers, bg, card] }, layerId: card.id };
+}
+
 /** Reads a picture file as a data: URL (a logo). */
 export function readLogo(file: File): Promise<string> {
   return new Promise((ok, bad) => {

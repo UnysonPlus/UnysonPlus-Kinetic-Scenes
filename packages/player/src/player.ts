@@ -24,6 +24,7 @@ import { drawMascot } from './mascot';
 import { expandRepeats } from './repeat';
 import { applyWordPins } from './words';
 import { presetMeta } from './presets/catalog';
+import { pendingLogos } from './logo';
 
 // The measured eases, usable by name in any clip (and in custom code clips).
 NAMED_EASES.forEach((e) => gsap.registerEase(e.id, e.fn));
@@ -1230,6 +1231,8 @@ export function mount(host: HTMLElement, input: unknown, options: MountOptions =
         doc.fonts.forEach((f) => { if (f.status === 'loading') loading.add(f.family.replace(/["']/g, '')); });
         missing.splice(missing.indexOf('fonts'), 1, ...[...loading].map((f) => `font ${f}`));
       }
+      // Logo reveals reading their SVG's shapes (else the first frames would show no outline).
+      if (pendingLogos.size) await until(Promise.all([...pendingLogos]), limitMs, 'logo shapes');
       // Images: loaded, then decoded (decoding one still loading can hang, so wait for the load first).
       const imgs = Array.from(root.querySelectorAll('img'));
       await Promise.all(imgs.map((img) => until(

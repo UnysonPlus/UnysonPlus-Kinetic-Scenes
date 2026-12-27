@@ -13,6 +13,7 @@ import { TOUR_BUILDERS } from './tour';
 import { VIDEO_BUILDERS } from './video';
 import { LOOK_BUILDERS } from './looks';
 import { REDRAW_BUILDERS } from './redraw';
+import { logoRevealBuild } from '../logo';
 
 /**
  * Preset animation code. Each builder adds its tweens to the scene timeline at the clip's start.
@@ -460,7 +461,7 @@ const BUILDERS: Record<string, (ctx: PresetContext) => void> = {
   },
 };
 
-const ALL_BUILDERS: Record<string, (ctx: PresetContext) => void> = { ...BUILDERS, ...MORE_BUILDERS, ...TRANSITION_BUILDERS, ...FX_BUILDERS, ...PATH_BUILDERS, ...REACT_BUILDERS, ...TOUR_BUILDERS, ...VIDEO_BUILDERS, ...LOOK_BUILDERS, ...REDRAW_BUILDERS };
+const ALL_BUILDERS: Record<string, (ctx: PresetContext) => void> = { ...BUILDERS, ...MORE_BUILDERS, ...TRANSITION_BUILDERS, ...FX_BUILDERS, ...PATH_BUILDERS, ...REACT_BUILDERS, ...TOUR_BUILDERS, ...VIDEO_BUILDERS, ...LOOK_BUILDERS, ...REDRAW_BUILDERS, 'logo-reveal': logoRevealBuild };
 
 export const presets: Record<string, PresetDefinition> = Object.fromEntries(
   PRESET_CATALOG.map((meta) => {

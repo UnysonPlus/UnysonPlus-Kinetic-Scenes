@@ -48,6 +48,8 @@ export function StyleLibrary(props: {
   onBrowse: () => void;
   /** Puts a style's logo into the scene. */
   onAddLogo: (logo: string) => void;
+  /** Adds an end card with the style's logo revealing itself. */
+  onLogoEndCard: (logo: string, style: SceneStyle) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const [hot, setHot] = useState<string | null>(null);
@@ -129,6 +131,7 @@ export function StyleLibrary(props: {
                         {forAi ? '✓ Used by AI assist' : 'Use with AI assist'}
                       </button>
                       {s.logo && <button type="button" className="btn small" onClick={() => props.onAddLogo(s.logo!)} title="Adds the logo to this scene, at the top">Add the logo</button>}
+                      {s.logo && <button type="button" className="btn small" onClick={() => props.onLogoEndCard(s.logo!, s)} title="Adds 3 seconds at the end: your background with the logo drawing itself in (Logo reveal)">Logo end card</button>}
                       {s.custom && <button type="button" className="btn small" onClick={() => setEditing(s)}>Edit</button>}
                       <button type="button" className="btn small" onClick={() => download(s)} title="Download it as a file to share with your team (Import a style reads it)">Export</button>
                       {s.custom && <button type="button" className="btn small ghost danger" onClick={() => { props.onDelete(s.id); setOpen(null); }}>Delete</button>}

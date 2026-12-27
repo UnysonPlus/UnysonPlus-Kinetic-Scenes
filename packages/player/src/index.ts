@@ -16,6 +16,7 @@ export { applyWordPins, pinTime, wordPins, normWord, type PinMatch, type PinProb
 export { sceneTranscript, transcriptHtml, TRANSCRIPT_CLASS, type TranscriptItem } from './transcript';
 export { SFX_CATALOG, SFX_IDS, SFX_CATEGORY_LABELS, sfxMeta, suggestedSound, soundTrack, synthSfx, sfxWav, sfxSrc, parseSfxSrc, sfxPeak, type SfxMeta, type SfxCategory } from './sfx';
 export { allLayers, groupDuration, groupOffset, groupPath } from './groups';
+export { logoLottie, readLogo, parsePathData, LOGO_STYLES, type LogoStyle, type LogoLottieOptions, type LogoData } from './logo';
 export { playPreset, type PlayPresetOptions, type PresetPlayback } from './standalone';
 export { VIDEO_FORMATS, SAFE_ZONES, PLATFORM_LIMITS, formatBreakpoints, zonesFor, isVideo, type Zone } from './video';
 

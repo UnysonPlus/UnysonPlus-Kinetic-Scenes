@@ -65,6 +65,10 @@ which connects Claude Code, Codex (ChatGPT's coding agent) or Cursor to the tool
    `scene_line_chart` (Studio: Tools › Line chart from numbers) adds one that draws itself, a dot riding the tip,
    each value popping up as the line reaches it, the view following the tip when there are more points than fit.
    Its reply gives the moment the line reaches each point: pin the voice-over or a sound to those.
+   For a logo, animate the logo itself instead of fading it: the `logo-reveal` clip on its image layer (`style`
+   draw: an SVG's outline draws and fills; letters: its letters rise; wipe, circle, pop: any logo). A logo animation
+   on its own (an intro, an end card, a website preloader) is one call: the kit's `logo_animation` (logo file in,
+   project + Lottie file out). Draw and letters need the SVG; a PNG gets wipe or pop.
 4. **Check it, then review every settled frame.** Validate the file (the Studio's Check scene, or the AI Dev Kit's
    `kinetic-scenes check scene.json`), then render the frames (`kinetic-scenes stills scene.json`): one frame of
    every part at the moment it has fully landed (everything in, nothing leaving yet), each measured for layout.

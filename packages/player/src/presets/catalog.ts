@@ -153,6 +153,22 @@ export const PRESET_CATALOG: PresetMeta[] = [
     fields: [DIRECTION, { key: 'x', label: 'Drift X', type: 'number', min: -200, max: 200, step: 5, unit: '%' }, { key: 'y', label: 'Drift Y', type: 'number', min: -200, max: 200, step: 5, unit: '%' }, { key: 'scale', label: 'Scale', type: 'number', min: 0, max: 4, step: 0.05 }, { key: 'blur', label: 'Blur', type: 'number', min: 0, max: 5, step: 0.1 }],
   },
   {
+    id: 'logo-reveal', label: 'Logo reveal', category: 'reveal', appliesTo: ['image', 'text'],
+    description: 'The logo animates itself. Draw: an SVG logo\'s outline is drawn stroke by stroke, left to right, then filled. Letters: each letter rises into place (an SVG\'s pieces, or a text logo\'s letters). Wipe, Circle and Pop work for any logo, a bitmap too (a bitmap given Draw or Letters gets a wipe or a pop). One traced path holding every letter is split into its letters by itself. Out plays it backwards as an exit. Export › Logo animation saves it as a Lottie file for a website preloader.',
+    defaultEase: 'power2.out', defaultDuration: 2.2,
+    defaults: { direction: 'in', style: 'draw', draw: 0.7, stagger: 0.55, stroke: '', width: 0.45, rise: 35, from: 'left' },
+    fields: [
+      DIRECTION,
+      { key: 'style', label: 'Style', type: 'select', options: [{ value: 'draw', label: 'Draw the outline, then fill' }, { value: 'letters', label: 'Letters rise one by one' }, { value: 'wipe', label: 'Wipe' }, { value: 'circle', label: 'Circle opening' }, { value: 'pop', label: 'Pop and settle' }] },
+      { key: 'draw', label: 'Part spent drawing (Draw)', type: 'number', min: 0.2, max: 0.95, step: 0.05 },
+      { key: 'stagger', label: 'Spread between pieces', type: 'number', min: 0, max: 1, step: 0.05 },
+      { key: 'stroke', label: 'Outline colour (Draw; empty = the logo\'s colour)', type: 'color' },
+      { key: 'width', label: 'Outline width (Draw)', type: 'number', min: 0.05, max: 3, step: 0.05, unit: '%' },
+      { key: 'rise', label: 'Rise (Letters)', type: 'number', min: 0, max: 150, step: 5, unit: '%' },
+      { ...SIDE, label: 'From (Wipe)' },
+    ],
+  },
+  {
     id: 'wipe', label: 'Wipe', category: 'reveal', appliesTo: ALL,
     description: 'Reveals or hides behind a straight edge sweeping across.',
     defaultEase: 'power3.inOut', defaultDuration: 0.8,
