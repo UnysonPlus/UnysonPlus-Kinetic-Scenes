@@ -16,8 +16,8 @@ import { clamp01, drive, isOut, num, pick } from './presets/more';
  * exporting draw the same picture.
  */
 
-export type LogoStyle = 'draw' | 'letters' | 'wipe' | 'circle' | 'pop';
-export const LOGO_STYLES: readonly LogoStyle[] = ['draw', 'letters', 'wipe', 'circle', 'pop'];
+export type LogoStyle = 'draw' | 'trace' | 'letters' | 'wipe' | 'circle' | 'pop';
+export const LOGO_STYLES: readonly LogoStyle[] = ['draw', 'trace', 'letters', 'wipe', 'circle', 'pop'];
 
 type Pt = [number, number];
 /** One closed or open run of cubic curves (lines and arcs are turned into cubics). */
@@ -273,7 +273,7 @@ export interface LogoTiming {
 
 /** When piece `rank` of `count` starts and how long it takes, as fractions of the clip. */
 export function pieceWindow(t: LogoTiming, rank: number, count: number): [number, number] {
-  const span = t.style === 'draw' ? t.drawPart : 1;
+  const span = t.style === 'draw' || t.style === 'trace' ? t.drawPart : 1;
   const spread = span * clamp01(t.stagger);
   const each = Math.max(0.02, span - spread);
   return [count > 1 ? (spread * rank) / (count - 1) : 0, each];
@@ -334,8 +334,10 @@ export function logoRevealBuild(ctx: PresetContext) {
   let lens: number[] = [];
   let ranks: number[] = [];
   let last = -1;
-  const needsShapes = () => (style === 'draw' || style === 'letters') && !isText;
-  if (isText && style === 'draw') style = 'letters';
+  const needsShapes = () => (style === 'draw' || style === 'trace' || style === 'letters') && !isText;
+  if (isText && (style === 'draw' || style === 'trace')) style = 'letters';
+  // Trace: the colour of the light that runs round the outline (default the logo's own colour, else white).
+  let beams: Array<{ burn: SVGPathElement; tail: SVGPathElement; mid: SVGPathElement; head: SVGPathElement; flash: SVGPathElement }> = [];
 
   const clearWhole = () => {
     el.style.clipPath = ''; el.style.maskImage = ''; el.style.removeProperty('-webkit-mask-image');
@@ -361,7 +363,7 @@ export function logoRevealBuild(ctx: PresetContext) {
       path.setAttribute('fill-rule', part.fillRule);
       path.setAttribute('fill', part.fill ?? 'none');
       const ink = strokeColor || part.stroke || (part.fill && !part.fill.startsWith('url(') ? part.fill : '#ffffff');
-      path.setAttribute('stroke', style === 'draw' ? ink : part.stroke ?? 'none');
+      path.setAttribute('stroke', style === 'draw' ? ink : style === 'trace' ? 'none' : part.stroke ?? 'none');
       path.setAttribute('stroke-width', String(style === 'draw' && !part.stroke ? pieceStroke(sw, part) : part.strokeWidth || sw));
       path.setAttribute('stroke-linecap', 'round');
       path.setAttribute('stroke-linejoin', 'round');
@@ -370,6 +372,32 @@ export function logoRevealBuild(ctx: PresetContext) {
       svg.appendChild(path);
       return path;
     });
+    if (style === 'trace') {
+      // The light: a faint burnt line left behind, a long dim tail, a brighter middle and a white-hot head, all
+      // softened by one glow; and a flash of each piece when the fill lands.
+      const fid = `${key}-glow`;
+      const defs = doc.createElementNS(SVGNS, 'defs');
+      const blur = (d.view.w * 0.007).toFixed(3);
+      defs.innerHTML = `<filter id="${fid}" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${blur}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+      svg.appendChild(defs);
+      const burnG = doc.createElementNS(SVGNS, 'g');
+      const glowG = doc.createElementNS(SVGNS, 'g');
+      glowG.setAttribute('filter', `url(#${fid})`);
+      svg.appendChild(burnG); svg.appendChild(glowG);
+      const line = (part: LogoPart, colour: string, w: number, parent: Element) => {
+        const pa = doc.createElementNS(SVGNS, 'path') as SVGPathElement;
+        pa.setAttribute('d', part.d); pa.setAttribute('fill', 'none'); pa.setAttribute('stroke', colour);
+        pa.setAttribute('stroke-width', String(w)); pa.setAttribute('stroke-linecap', 'round'); pa.setAttribute('stroke-linejoin', 'round');
+        parent.appendChild(pa); return pa;
+      };
+      beams = d.parts.map((part) => {
+        const light = strokeColor || (part.fill && !part.fill.startsWith('url(') ? part.fill : '#ffffff');
+        const w = pieceStroke(sw, part);
+        const flash = doc.createElementNS(SVGNS, 'path') as SVGPathElement;
+        flash.setAttribute('d', part.d); flash.setAttribute('fill-rule', part.fillRule); flash.setAttribute('fill', '#ffffff');
+        return { burn: line(part, light, w * 0.55, burnG), tail: line(part, light, w * 1.7, glowG), mid: line(part, light, w * 1.5, glowG), head: line(part, '#ffffff', w * 1.6, glowG), flash: glowG.appendChild(flash) as SVGPathElement };
+      });
+    }
     el.appendChild(svg);
     lens = paths.map((pa) => { try { return pa.getTotalLength() || 1; } catch { return 1; } });
     ranks = [];
@@ -384,7 +412,7 @@ export function logoRevealBuild(ctx: PresetContext) {
       showMedia(x >= 1);
       return;
     }
-    if (style === 'draw' || style === 'letters') {
+    if (style === 'draw' || style === 'trace' || style === 'letters') {
       if (isText) {
         const chars = ctx.chars.length ? ctx.chars : [el];
         chars.forEach((c, i) => {
@@ -406,7 +434,29 @@ export function logoRevealBuild(ctx: PresetContext) {
         const part = data!.parts[i];
         const [s, len] = pieceWindow(timing, ranks[i], n);
         const k = e(clamp01((x - s) / len));
-        if (style === 'draw') {
+        if (style === 'trace') {
+          // The head runs once round the piece at an even pace (the eased clip already shapes the whole).
+          const L = lens[i], b = beams[i];
+          const kl = clamp01((x - s) / len);
+          const pos = kl * L;
+          const on = kl > 0 && kl < 1 ? Math.min(1, kl / 0.04, (1 - kl) / 0.12) : 0;
+          const dash = (pa: SVGPathElement, part: number, op: number) => {
+            const seg = Math.min(pos, L * part);
+            pa.style.strokeDasharray = `${seg.toFixed(3)} ${(L * 2).toFixed(3)}`;
+            pa.style.strokeDashoffset = String((seg - pos).toFixed(3));
+            pa.style.opacity = String((op * on).toFixed(3));
+          };
+          const fp = clamp01((x - fs) / fl);
+          dash(b.tail, 0.45, 0.35); dash(b.mid, 0.18, 0.9); dash(b.head, 0.04, 1);
+          b.burn.style.strokeDasharray = `${L} ${L}`;
+          b.burn.style.strokeDashoffset = String(L * (1 - kl));
+          b.burn.style.opacity = String((kl > 0 ? 0.5 : 0) * (1 - clamp01(fp / 0.3)));
+          // The flash: the piece burns white for a moment as the fill lands, then cools to its own colour.
+          const flashK = fp <= 0 ? 0 : Math.exp(-(((fp - 0.12) / 0.16) ** 2));
+          b.flash.style.opacity = String((flashK * 0.95).toFixed(3));
+          // The fill lands under the flash, so the logo is whole before the flash cools (no dim moment after it).
+          pa.style.fillOpacity = String(part.opacity * clamp01(fp / 0.22));
+        } else if (style === 'draw') {
           const L = lens[i];
           pa.style.strokeDasharray = `${L} ${L}`;
           pa.style.strokeDashoffset = String(L * (1 - k));
@@ -443,7 +493,7 @@ export function logoRevealBuild(ctx: PresetContext) {
     const job = svgTextOf(src, doc.baseURI).then((text) => {
       data = text ? readLogo(text, doc) : null;
       if (data) buildOverlay(data);
-      else { style = style === 'draw' ? 'wipe' : 'pop'; clearWhole(); }
+      else { style = style === 'draw' || style === 'trace' ? 'wipe' : 'pop'; clearWhole(); }
       if (last >= 0) render(last);
     });
     pendingLogos.add(job);
@@ -577,12 +627,14 @@ export function logoLottie(svgText: string, opts: LogoLottieOptions = {}, doc: D
     const shapes = part.subs.map((sub, j) => ({ ty: 'sh', nm: `Path ${j + 1}`, ks: still(shapeOf(sub)) }));
     const items: unknown[] = [];
     const fillOp = r2(part.opacity * 100);
-    if (style === 'draw') {
+    if (style === 'draw' || style === 'trace') {
+      // Trace in Lottie: the light is a short run of the outline chasing round it (no glow: Lottie players differ).
+      const trace = style === 'trace';
       items.push({
         ty: 'gr', nm: 'Outline', it: [
           ...shapes,
-          { ty: 'tm', nm: 'Draw', s: still(0), e: anim([[0, [0]], [s, [0]], [s + len, [100]]]), o: still(0), m: 1 },
-          { ty: 'st', nm: 'Stroke', c: still(ink), o: part.stroke ? anim([[0, [0]], [s, [0]], [s + 0.001, [100]]], lin) : anim([[0, [0]], [s, [0]], [s + 0.001, [100]], [fs, [100]], [fs + fl, [0]]]), w: still(r2(part.stroke ? part.strokeWidth * k : pieceStroke(sw / k, part) * k)), lc: 2, lj: 2, ml: 4 },
+          { ty: 'tm', nm: 'Draw', s: trace ? anim([[0, [0]], [s + len * 0.18, [0]], [s + len, [100]]], lin) : still(0), e: anim([[0, [0]], [s, [0]], [s + len, [100]]], trace ? lin : bz), o: still(0), m: 1 },
+          { ty: 'st', nm: 'Stroke', c: still(ink), o: trace ? anim([[0, [0]], [s, [0]], [s + 0.001, [100]], [s + len * 0.999, [100]], [s + len, [0]]], lin) : part.stroke ? anim([[0, [0]], [s, [0]], [s + 0.001, [100]]], lin) : anim([[0, [0]], [s, [0]], [s + 0.001, [100]], [fs, [100]], [fs + fl, [0]]]), w: still(r2(part.stroke ? part.strokeWidth * k : pieceStroke(sw / k, part) * k)), lc: 2, lj: 2, ml: 4 },
           tr(),
         ],
       });

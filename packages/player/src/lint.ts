@@ -203,11 +203,12 @@ export function lintScene(input: Scene): LintIssue[] {
       if (c.preset !== 'logo-reveal') continue;
       const style = String(c.params?.style ?? 'draw');
       const svg = /^data:image\/svg\+xml|^blob:|\.svgz?(?:[?#]|$)/i.test(l.src);
-      if ((style === 'draw' || style === 'letters') && !svg) {
+      if ((style === 'draw' || style === 'trace' || style === 'letters') && !svg) {
+        const wipes = style !== 'letters';
         issues.push({
           id: `logo-bitmap:${l.id}:${c.id}`, severity: 'info', layerId: l.id, clipId: c.id,
-          message: `${l.name || l.id}: Logo reveal "${style === 'draw' ? 'Draw' : 'Letters'}" needs the logo as an SVG; this one is a bitmap, so it ${style === 'draw' ? 'wipes in' : 'pops in'} instead. Use the SVG of the logo, or pick Wipe, Circle or Pop.`,
-          fix: { label: style === 'draw' ? 'Use Wipe' : 'Use Pop', apply: (s) => mapLayer(s, l.id, (x) => ({ ...x, clips: x.clips.map((k) => (k.id === c.id ? { ...k, params: { ...k.params, style: style === 'draw' ? 'wipe' : 'pop' } } : k)) })) },
+          message: `${l.name || l.id}: Logo reveal "${style === 'draw' ? 'Draw' : style === 'trace' ? 'Trace' : 'Letters'}" needs the logo as an SVG; this one is a bitmap, so it ${wipes ? 'wipes in' : 'pops in'} instead. Use the SVG of the logo, or pick Wipe, Circle or Pop.`,
+          fix: { label: wipes ? 'Use Wipe' : 'Use Pop', apply: (s) => mapLayer(s, l.id, (x) => ({ ...x, clips: x.clips.map((k) => (k.id === c.id ? { ...k, params: { ...k.params, style: wipes ? 'wipe' : 'pop' } } : k)) })) },
         });
       }
       if (svg && l.fit === 'cover') {
