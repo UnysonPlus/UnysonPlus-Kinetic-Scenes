@@ -24,6 +24,8 @@ import { setAudio } from '../lib/audio';
 import { analyseMusic } from '../lib/beats';
 import { transcribe, transcribeStatus } from '../lib/transcribe';
 import { GetKit } from './GetKit';
+import { anyMissing, askFirstOn, lengthIn, missingIn, setAskFirst, shapeIn, stylesFor, voiceIn, type Missing } from '../lib/askFirst';
+import { START_FORMATS, START_LENGTHS, startRequest, type StartFormat } from '../lib/start';
 import { KitLink } from './KitLink';
 
 
@@ -201,6 +203,10 @@ export function AiAssist(props: {
   project?: string | null;
   /** The playhead, for Point (the moment the change is about). */
   time?: number;
+  /** The AI Dev Kit's agent can build it (and make a voice-over), so the voice question is worth asking. */
+  agent?: boolean;
+  /** Starts a new scene the way the start screen does: the chosen shape, length, voice and style. */
+  onStart?: (request: ReturnType<typeof startRequest>, format: StartFormat, styleId: string | null) => void;
 }) {
   const { status, scene, messages } = props;
   const empty = scene.layers.length === 0;
@@ -225,6 +231,10 @@ export function AiAssist(props: {
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => { if (props.settingsRequest) setSettingsOpen(true); }, [props.settingsRequest]);
   const [kind, setKind] = useState<Kind>('storyboard');
+  // Ask before building: what a typed new-scene request left out, and the answers so far.
+  const [asking, setAsking] = useState<{ text: string; missing: Missing; styles: SceneStyle[]; format: StartFormat | null; seconds: number; voice: boolean | null; styleId: string | null } | null>(null);
+  const [askFirst, setAskFirstState] = useState(askFirstOn);
+  const skipAsk = useRef(false);
   const [pending, setPending] = useState<{ prompt: string; extra: Exclude<QueuedRequest, string> | null } | null>(null);
   /** The plan's key frames, once shown: Build it then builds each part to look like its frame. */
   const [frames, setFrames] = useState<Scene | null>(null);
@@ -248,7 +258,7 @@ export function AiAssist(props: {
     return () => clearInterval(t);
   }, [busy]);
 
-  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }); }, [messages.length, busy]);
+  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }); }, [messages.length, busy, !!asking]);
   useEffect(() => { if (props.open) setTimeout(() => inputRef.current?.focus(), 50); }, [props.open]);
 
   const push = (m: Omit<ChatMessage, 'id'>) => props.onMessages((list) => [...list, { ...m, id: nextId.current++ }].slice(-40));
@@ -258,6 +268,16 @@ export function AiAssist(props: {
     setBuilding(!!(typeof extra === 'object' && extra?.agent));
     if (!ask || busy) return;
     if (status.state !== 'ready') { props.onRecheck(); return; }
+    // A new scene typed here: ask about what it leaves out (shape, length, voice) instead of guessing.
+    if (useScope === 'new' && !extra && kind === 'storyboard' && askFirst && !skipAsk.current) {
+      const missing = missingIn(ask, { voiceAvailable: !!props.agent });
+      if (anyMissing(missing)) {
+        setPrompt('');
+        setAsking({ text: ask, missing, styles: props.styleId ? [] : stylesFor(ask, props.styles), format: null, seconds: 30, voice: null, styleId: props.styleId });
+        return;
+      }
+    }
+    skipAsk.current = false;
     setPrompt('');
     push({ role: 'user', text: ask, scope: useScope });
     setBusy(true);
@@ -535,6 +555,20 @@ export function AiAssist(props: {
     send(ask, 'scene', { text: ask, base: s, voiceClip: clip.id, brief: VIDEO_EDIT_BRIEF, additions: true, context: `VOICE-OVER WORDS (scene seconds)\n${beatsText(voiceBeats(clip))}` });
   };
 
+  /** Builds from the answers: through the start screen's path when it can (it sets the shape), otherwise here. */
+  const buildAsked = (letAiChoose = false) => {
+    const a = asking;
+    if (!a) return;
+    setAsking(null);
+    if (letAiChoose || !props.onStart) { skipAsk.current = true; send(a.text, 'new'); return; }
+    const format = a.format ?? shapeIn(a.text) ?? START_FORMATS[0];
+    const seconds = !format.video ? 0 : a.missing.length ? a.seconds : lengthIn(a.text) ?? 0;
+    const said = !a.missing.voice && voiceIn(a.text) && !/\b(no|without|silent|mute)\b[^.]{0,20}\b(voice|narrat|sound)|\bmusic only\b|\bcaptions only\b/i.test(a.text);
+    const voice = !!props.agent && !!format.video && (a.missing.voice ? !!a.voice : said);
+    props.onStart(startRequest({ text: a.text, format, seconds, voice, music: voice }), format, a.styleId);
+  };
+  const askReady = !!asking && (!asking.missing.shape || !!asking.format) && (!asking.missing.voice || asking.voice !== null || !(asking.format ?? shapeIn(asking.text))?.video);
+
   /** A quick scene from a website: its real words, colours, fonts and screenshots. */
   const fromWebsite = async (typed = quickUrl, ask?: Exclude<QueuedRequest, string>) => {
     const url = typed.trim();
@@ -613,6 +647,7 @@ export function AiAssist(props: {
                 </div>
               )}
               {canSteps && <label className="assist-check" title="Claude Code works in the project folder with the Kinetic Scenes tools: reads the notes, edits the scene, looks at frames, checks its work. The steps show here; the scene updates live."><input type="checkbox" checked={inSteps} disabled={busy} onChange={(e) => setInSteps(e.target.checked)} /> Work in steps in the project (an agent: notes, edits, frames, checks)</label>}
+              <label className="assist-check" title="When a new scene's request leaves out the shape, the length or the voice, AI assist asks first instead of guessing"><input type="checkbox" checked={askFirst} disabled={busy} onChange={(e) => { setAskFirst(e.target.checked); setAskFirstState(e.target.checked); }} /> Ask before building (shape, length and voice, when the request leaves them out)</label>
               <label className="assist-check" title="After building, the AI Dev Kit renders the key frames and the AI reviews and fixes what it sees"><input type="checkbox" checked={lookFix} disabled={busy} onChange={(e) => setLookFix(e.target.checked)} /> Look and fix (the AI checks the frames it made)</label>
               <button type="button" className="btn small" onClick={() => setSettingsOpen(false)}>Done</button>
             </div>
@@ -735,6 +770,45 @@ export function AiAssist(props: {
               <div className="assist-msg is-ai is-working">
                 <p><span className="assist-pulse" aria-hidden="true" /> {phase || 'Working'}… {elapsed}s <span className="assist-faint">({building ? 'a whole video takes about 10 to 20 minutes' : 'usually one to three minutes'})</span></p>
                 <button type="button" className="link-btn" onClick={() => abort.current?.abort()}>Stop</button>
+              </div>
+            )}
+            {asking && (
+              <div className="assist-ask" role="group" aria-label="A few quick choices before it is built">
+                <p className="assist-ask-lead"><strong>A few quick choices</strong> before I plan &ldquo;{asking.text.length > 70 ? `${asking.text.slice(0, 67)}…` : asking.text}&rdquo;</p>
+                {asking.missing.shape && (
+                  <div className="assist-ask-row"><span className="assist-label">Shape</span>
+                    <div className="assist-ask-chips">{START_FORMATS.map((f) => <button key={f.id} type="button" title={f.hint} className={`assist-chip${asking.format?.id === f.id ? ' on' : ''}`} aria-pressed={asking.format?.id === f.id} onClick={() => setAsking({ ...asking, format: f })}>{f.label}</button>)}</div>
+                  </div>
+                )}
+                {asking.missing.length && (asking.format ?? shapeIn(asking.text))?.video !== null && (
+                  <div className="assist-ask-row"><span className="assist-label">Length</span>
+                    <div className="assist-ask-chips">
+                      {START_LENGTHS.map((n) => <button key={n} type="button" className={`assist-chip${asking.seconds === n ? ' on' : ''}`} aria-pressed={asking.seconds === n} onClick={() => setAsking({ ...asking, seconds: n })}>{n} s</button>)}
+                      <button type="button" className={`assist-chip${asking.seconds === 0 ? ' on' : ''}`} aria-pressed={asking.seconds === 0} onClick={() => setAsking({ ...asking, seconds: 0 })}>AI chooses</button>
+                    </div>
+                  </div>
+                )}
+                {asking.missing.voice && (asking.format ?? shapeIn(asking.text))?.video !== null && (
+                  <div className="assist-ask-row"><span className="assist-label">Voice-over</span>
+                    <div className="assist-ask-chips">
+                      <button type="button" className={`assist-chip${asking.voice === true ? ' on' : ''}`} aria-pressed={asking.voice === true} onClick={() => setAsking({ ...asking, voice: true })}>Yes, in {voices.label}, with music</button>
+                      <button type="button" className={`assist-chip${asking.voice === false ? ' on' : ''}`} aria-pressed={asking.voice === false} onClick={() => setAsking({ ...asking, voice: false })}>No, words on screen</button>
+                    </div>
+                  </div>
+                )}
+                {asking.styles.length > 0 && (
+                  <div className="assist-ask-row"><span className="assist-label">Style</span>
+                    <div className="assist-ask-chips">
+                      {asking.styles.map((st) => <button key={st.id} type="button" title={st.description} className={`assist-chip${asking.styleId === st.id ? ' on' : ''}`} aria-pressed={asking.styleId === st.id} onClick={() => setAsking({ ...asking, styleId: asking.styleId === st.id ? null : st.id })}>{st.name}</button>)}
+                      <button type="button" className={`assist-chip${asking.styleId === null ? ' on' : ''}`} aria-pressed={asking.styleId === null} onClick={() => setAsking({ ...asking, styleId: null })}>AI chooses</button>
+                    </div>
+                  </div>
+                )}
+                <div className="assist-ask-actions">
+                  <button type="button" className="btn primary small" disabled={!askReady} onClick={() => buildAsked()}>Make it</button>
+                  <button type="button" className="btn small ghost" onClick={() => buildAsked(true)}>Let the AI choose</button>
+                  <button type="button" className="link-btn" onClick={() => { setPrompt(asking.text); setAsking(null); }}>Edit the request</button>
+                </div>
               </div>
             )}
           </div>

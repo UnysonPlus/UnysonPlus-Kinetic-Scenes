@@ -1684,6 +1684,8 @@ export function App() {
               styleId={allStyles.some((s) => s.id === aiStyle) ? aiStyle : null}
               onStyleChange={setAiStyle}
               settingsRequest={aiSettingsAsk}
+              agent={canUseAgent}
+              onStart={startWithAi}
             />
           </div>
 
