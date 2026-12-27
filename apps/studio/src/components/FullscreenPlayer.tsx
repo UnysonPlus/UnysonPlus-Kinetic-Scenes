@@ -48,7 +48,11 @@ export function FullscreenPlayer(props: { scene: Scene; startAt: number; onClose
       revoke = ready.revoke;
       if (gone) { revoke(); return; }
     // A scroll-linked scene has nothing to scroll here, so it plays on its clock; triggers are ignored.
-    const scene: Scene = { ...ready.scene, playback: { ...ready.scene.playback, trigger: 'manual' } };
+    // A video's stage normally fills its window's height (the preview's window is the format's exact size). Here
+    // the window is the real screen, so the stage keeps the format's shape instead, as the export does; otherwise a
+    // 1920-px-tall reel is cut to the screen's height.
+    const stage = frame ? { ...ready.scene.stage, heightMode: 'ratio' as const } : ready.scene.stage;
+    const scene: Scene = { ...ready.scene, stage, playback: { ...ready.scene.playback, trigger: 'manual' } };
     try {
       // present: in a click-to-advance scene, clicks and the keys move through the slides.
       player = mount(hostRef.current!, scene, { autoplay: false, editor: true, present: true, soundOn: true });
