@@ -38,6 +38,43 @@ export const PIECES: Piece[] = [
     ]),
   },
   {
+    id: 'comment-dm', name: 'Comment to DM', description: 'The "comment LINK and I\u2019ll send it to you" call to action: a comment box types the word and sends it, the screen swipes to a direct-message chat in a generic phone style, the typing dots show, and the link arrives as a card with a notification sound. Change the word, the name, the message and the link.',
+    build: () => {
+      // The comment (0 to 3.7 s, long enough to read the reply), the swipe to the messages, then the link arriving (5.4 s).
+      const SWIPE = 3.7, DOTS = 4.3, MSG = 4.8, LINK = 5.4;
+      const out = [C('slide', SWIPE, 0.45, { direction: 'out', from: 'left', distance: 110 }, 'power3.in')];
+      const dmIn = withSound(C('slide', SWIPE, 0.5, { direction: 'in', from: 'right', distance: 110 }, 'power3.out'), 'swish');
+      return group('comment-dm', 'Comment to DM', [
+        group('comment-part', 'The comment', [
+          rect('box', 50, 40, 84, 6.5, { radius: 3.5, clips: [C('pop', 0, 0.35)] }),
+          text('ph', 'Add a comment…', 22, 40, 3.4, { box: { anchor: 'left' }, style: { fontSize: 3.4, fontWeight: 500, color: '#6b7078' }, end: 1.0, clips: [C('fade', 0.85, 0.15, { direction: 'out' })] }),
+          text('word', 'LINK', 22, 40, 4, { box: { anchor: 'left' }, style: { fontSize: 4, fontWeight: 800, color: '#111111' }, start: 1.05, clips: [withSound(C('text-typewriter', 1.1, 0.45), 'typing')] }),
+          { id: 'send', type: 'shape', shape: 'ellipse', fill: '#ff3b5c', box: { x: 85, y: 40, w: 5, ratio: 1 }, clips: [withSound(C('pop', 1.55, 0.3), 'pop'), C('burst', 1.65, 0.5, { color: '#ff3b5c' })] } as Layer,
+          rect('reply', 46, 48, 70, 5.5, { fill: '#f1f2f4', radius: 2.8, clips: [C('stack-in', 1.95, 0.4)] }),
+          text('replyt', 'Sent. Check your DMs.', 16, 48, 3.4, { box: { anchor: 'left' }, style: { fontSize: 3.4, fontWeight: 600, color: '#111111' }, clips: [C('fade', 2.1, 0.3)] }),
+        ], out),
+        group('dm-part', 'The messages', [
+          rect('screen', 50, 42, 90, 56, { fill: '#0f1115', radius: 3, clips: [] }),
+          { id: 'dm-avatar', type: 'shape', shape: 'ellipse', fill: 'linear-gradient(135deg,#2ad38b,#0e7c66)', box: { x: 15, y: 19, w: 8, ratio: 1 }, clips: [] } as Layer,
+          text('dm-name', 'your.brand', 22, 17.8, 3.4, { box: { anchor: 'left' }, style: { fontSize: 3.4, fontWeight: 800, color: '#ffffff' } }),
+          text('dm-status', 'Active now', 22, 21.6, 3.1, { box: { anchor: 'left' }, style: { fontSize: 3.1, fontWeight: 500, color: '#9aa1ab' } }),
+          rect('dm-rule', 50, 25, 90, 0.15, { fill: '#2a2e36', clips: [] }),
+          rect('mine', 74, 30.5, 22, 5.4, { fill: '#3b82f6', radius: 2.7, clips: [] }),
+          text('minet', 'LINK', 74, 30.5, 3.2, { style: { fontSize: 3.2, fontWeight: 700, color: '#ffffff' } }),
+          ...[0, 1, 2].map((k) => ({ id: `dot${k}`, type: 'shape', shape: 'ellipse', fill: '#9aa1ab', box: { x: 15.5 + k * 3.2, y: 38, w: 2, ratio: 1 },
+            clips: [C('fade', DOTS, 0.15), C('pulse', DOTS + 0.1 + k * 0.1, 0.35, { scale: 1.35, times: 1 }), C('fade', MSG - 0.1, 0.15, { direction: 'out' })] }) as Layer),
+          rect('theirs', 36, 38, 56, 5.6, { fill: '#2a2d34', radius: 2.8, clips: [C('stack-in', MSG, 0.35)] }),
+          text('theirst', 'Here is the link you asked for', 11, 38, 3, { box: { anchor: 'left' }, style: { fontSize: 3, fontWeight: 500, color: '#ffffff' }, clips: [C('fade', MSG + 0.1, 0.25)] }),
+          rect('card', 40, 51, 64, 18, { fill: '#1d2027', radius: 2.4, clips: [withSound(C('stack-in', LINK, 0.45, { lift: 80 }, 'back.out(1.6)'), 'notify')] }),
+          rect('thumb', 40, 46, 64, 8, { fill: 'linear-gradient(120deg,#2ad38b,#00B295 55%,#0e7c66)', radius: 2.4, clips: [C('fade', LINK + 0.15, 0.3)] }),
+          text('card-title', 'The free guide', 11, 53.3, 3.3, { box: { anchor: 'left' }, style: { fontSize: 3.3, fontWeight: 800, color: '#ffffff' }, clips: [C('fade', LINK + 0.2, 0.3)] }),
+          text('card-url', 'your-site.com/guide', 11, 57.2, 3.1, { box: { anchor: 'left' }, style: { fontSize: 3.1, fontWeight: 500, color: '#9aa1ab' }, clips: [C('fade', LINK + 0.25, 0.3)] }),
+          text('seen', 'Seen', 72, 63.5, 3.1, { box: { anchor: 'right' }, style: { fontSize: 3.1, fontWeight: 500, color: '#6b7280' }, clips: [C('fade', LINK + 0.9, 0.3)] }),
+        ], [dmIn]),
+      ]);
+    },
+  },
+  {
     id: 'prompt', name: 'Prompt bar', description: 'A prompt typed into an AI prompt bar, then the send button pressed.',
     build: () => group('prompt', 'Prompt bar', [
       rect('bar', 50, 80, 86, 7, { fill: '#ffffff', radius: 3.5, clips: [C('slide', 0, 0.45, { from: 'bottom' })] }),
