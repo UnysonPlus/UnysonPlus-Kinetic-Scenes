@@ -8,7 +8,7 @@ description: Make motion-graphics scenes for Unyson+ Kinetic Scenes (animated we
 Kinetic Scenes (https://kinetic-scenes.unysonplus.com/) plays **scene files**: JSON data with a stage, layers and
 clips (presets placed on a timeline). You write data, never code, so whatever you make lands in the Studio as
 ordinary layers and clips the person can keep editing. This skill is generated from the Studio's own code
-(version 0.2.21), so the presets, settings and rules here are exactly what the player understands.
+(version 0.2.22), so the presets, settings and rules here are exactly what the player understands.
 
 ## Read first
 
@@ -70,8 +70,9 @@ which connects Claude Code, Codex (ChatGPT's coding agent) or Cursor to the tool
    letters: its letters rise; wipe, circle, pop: any logo). A logo animation on its own (an intro, an end card, a
    website preloader) is one call: the kit's `logo_animation` (logo file in, project + Lottie file out). Draw, trace
    and letters need the SVG; a PNG gets wipe or pop. For a motion-designer logo intro, pass `sting` ("trace": light
-   trace, flare, dust, push-in, glint; "3d-turn": the logo in metal swings in, lands on a hit, settles flat), with
-   `accent` set to the brand colour: a whole composition with its sounds, not one clip.
+   trace, flare, dust, push-in, glint; "3d-turn": the logo in metal swings in, lands on a hit, settles flat;
+   "particles", "shatter", "glitch", "ink": grains blow together, shards slam together, a broken signal locks, ink is
+   brushed on), with `accent` set to the brand colour: a whole composition with its sounds, not one clip.
 4. **Check it, then review every settled frame.** Validate the file (the Studio's Check scene, or the AI Dev Kit's
    `kinetic-scenes check scene.json`), then render the frames (`kinetic-scenes stills scene.json`): one frame of
    every part at the moment it has fully landed (everything in, nothing leaving yet), each measured for layout.

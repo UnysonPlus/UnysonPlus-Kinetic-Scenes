@@ -1339,7 +1339,8 @@ export const VIDEO_BUILDERS: Record<string, (ctx: PresetContext) => void> = {
         g.clip();
         drawCover(g, media, 0, 0, w, h);
         g.restore();
-        if (crack > 0) { g.strokeStyle = `rgba(255,255,255,${(0.75 * crack * (1 - fly)).toFixed(3)})`; g.lineWidth = Math.max(1, w / 500); g.stroke(); }
+        // The cracks only where the picture is: on a see-through logo they must not draw the box's triangles.
+        if (crack > 0) { g.globalCompositeOperation = 'source-atop'; g.strokeStyle = `rgba(255,255,255,${(0.75 * crack * (1 - fly)).toFixed(3)})`; g.lineWidth = Math.max(1, w / 500); g.stroke(); }
         g.restore();
       }
     };

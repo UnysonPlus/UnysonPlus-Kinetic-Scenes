@@ -42,6 +42,22 @@ export function owned(ctx: PresetContext, cls: string, clipId = ctx.clip.id): HT
   return node;
 }
 
+/**
+ * Masks an overlay (a sheen band, a VHS layer) with the layer's own picture, placed and fitted the way the picture
+ * is, so an effect on a logo with a see-through background lands on its shapes, not on a box. Set once.
+ */
+export function maskToPicture(ctx: PresetContext, node: HTMLElement): void {
+  if (ctx.layer.type !== 'image' || node.style.getPropertyValue('mask-image')) return;
+  const img = ctx.el.querySelector<HTMLImageElement>(':scope > img');
+  const src = img?.currentSrc || img?.src;
+  if (!src) return;
+  const fit = (ctx.layer as { fit?: string }).fit === 'cover' ? 'cover' : 'contain';
+  const v = `url("${src.replace(/"/g, '%22')}")`;
+  for (const [k, val] of [['mask-image', v], ['mask-size', fit], ['mask-position', 'center'], ['mask-repeat', 'no-repeat']]) {
+    node.style.setProperty(k, val); node.style.setProperty(`-webkit-${k}`, val);
+  }
+}
+
 const setMask = (el: HTMLElement, v: string) => {
   el.style.maskImage = v;
   el.style.setProperty('-webkit-mask-image', v);
@@ -395,20 +411,11 @@ export const MORE_BUILDERS: Record<string, (ctx: PresetContext) => void> = {
     Object.assign(band.style, { position: 'absolute', inset: '0', pointerEvents: 'none', borderRadius: 'inherit', mixBlendMode: 'screen' });
     const mix = `color-mix(in srgb, ${color} ${Math.round(strength * 100)}%, transparent)`;
     // On a picture, the light falls only on the picture itself: a logo with a see-through background shines on its
-    // shapes, not as a box (the picture is the band's mask, placed and fitted the way the picture is).
-    const img = ctx.layer.type === 'image' ? ctx.el.querySelector<HTMLImageElement>(':scope > img') : null;
-    const shapeMask = () => {
-      const src = img?.currentSrc || img?.src;
-      if (!src) return;
-      const fit = (ctx.layer as { fit?: string }).fit === 'cover' ? 'cover' : 'contain';
-      const v = `url("${src.replace(/"/g, '%22')}")`;
-      for (const [k, val] of [['mask-image', v], ['mask-size', fit], ['mask-position', 'center'], ['mask-repeat', 'no-repeat']]) {
-        band.style.setProperty(k, val); band.style.setProperty(`-webkit-${k}`, val);
-      }
-    };
+    // shapes, not as a box.
+    const img = ctx.layer.type === 'image';
     drive(ctx, (t) => {
       if (t <= 0 || t >= 1) { band.style.background = 'none'; return; }
-      if (img && !band.style.getPropertyValue('mask-image')) shapeMask();
+      if (img) maskToPicture(ctx, band);
       const pos = -w + t * (100 + 2 * w);
       band.style.background = `linear-gradient(${angle}deg, transparent ${pos - w}%, ${mix} ${pos}%, transparent ${pos + w}%)`;
     }, { renderFirst: true });

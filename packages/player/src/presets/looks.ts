@@ -1,5 +1,5 @@
 import type { PresetContext } from './index';
-import { clamp01, drive, isOut, num, owned, pick } from './more';
+import { clamp01, drive, isOut, maskToPicture, num, owned, pick } from './more';
 import { RoughGenerator } from 'roughjs/bin/generator';
 import { loadPaint, type PaintJob } from '../paintLayer';
 
@@ -464,6 +464,8 @@ export const LOOK_BUILDERS: Record<string, (ctx: PresetContext) => void> = {
       const on = raw > 0 && raw < 1;
       fx.style.opacity = on ? '1' : '0';
       if (!on) { filterPart(el, ctx.clip.id, null); el.style.translate = ''; band.style.top = ''; return; }
+      // On a picture the lines, the vignette and the band fall on the picture only (a see-through logo is no box).
+      maskToPicture(ctx, fx);
       const t = raw * ctx.duration, frame = Math.floor(t * 30);
       const b = (bleed * 0.6).toFixed(3);
       filterPart(el, ctx.clip.id, `drop-shadow(${b}cqw 0 0 rgba(255,0,60,.55)) drop-shadow(-${b}cqw 0 0 rgba(0,140,255,.55)) saturate(1.25) contrast(1.05)`);
