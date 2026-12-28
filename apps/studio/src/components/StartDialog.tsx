@@ -20,7 +20,7 @@ const DFY_URL = 'https://www.unysonplus.com/videos/?utm_source=kinetic-scenes&ut
 export const CONTACT_URL = 'https://www.unysonplus.com/contact/?area=Kinetic%20Scenes';
 
 type Needs = 'ai' | 'kit';
-export type StartAction = 'video' | 'like' | 'recording' | 'sheet' | 'templates' | 'blank' | 'file' | 'paper-template';
+export type StartAction = 'video' | 'like' | 'recording' | 'sheet' | 'templates' | 'blank' | 'file' | 'paper-template' | 'logo';
 interface Option { id: string; title: string; text: string; icon: ReactNode; needs?: Needs; action: StartAction | 'website' | 'chat' }
 
 const icon = (d: ReactNode) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -41,6 +41,8 @@ const HAVE: Option[] = [
 const DESIGN: Option[] = [
   { id: 'templates', title: 'A template', text: 'A finished scene to change: hero, promo, explainer and more.', action: 'templates',
     icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M9 9v11" /></>) },
+  { id: 'logo', title: 'A logo animation', text: 'Your logo, brought in with light, particles, ink or 3D.', action: 'logo',
+    icon: icon(<><path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 18.5 12 15.6 7 18.5l1.4-5.7L4 9l5.8-.7z" /></>) },
   { id: 'blank', title: 'An empty scene', text: 'Build it yourself on the timeline.', action: 'blank',
     icon: icon(<><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M12 8.5v7M8.5 12h7" /></>) },
   { id: 'sheet', title: 'A spreadsheet', text: 'One design, a video for every row.', action: 'sheet',

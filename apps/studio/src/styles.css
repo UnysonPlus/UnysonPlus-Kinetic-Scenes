@@ -1460,3 +1460,26 @@ dialog.tip-video-dialog { width: min(420px, calc(100vw - 32px)); }
 .kit-wait-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #2AD38B; animation: kit-wait-pulse 1.4s ease-in-out infinite; }
 @keyframes kit-wait-pulse { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .kit-wait-dot { animation: none; } }
+
+/* Tools › Make a logo animation */
+.logo-anim { width: min(860px, calc(100vw - 32px)); }
+.logo-anim .export-inner { max-height: calc(100vh - 48px); overflow-y: auto; }
+.logo-anim-top { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.logo-anim-left { display: grid; place-items: center; }
+.logo-anim-preview { position: relative; aspect-ratio: 16 / 9; width: 100%; max-height: 330px; border-radius: 10px; overflow: hidden; background: #0d181a; display: grid; place-items: center; }
+.logo-anim-preview.see-through { background: repeating-conic-gradient(#3a3f45 0% 25%, #2a2e33 0% 50%) 50% / 18px 18px; }
+.logo-anim-stage { position: absolute; inset: 0; display: grid; place-items: center; }
+.logo-anim-stage > * { max-width: 100%; max-height: 100%; }
+.logo-anim-empty { font-size: 12px; color: var(--muted); padding: 16px; text-align: center; }
+.logo-anim-side { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.logo-anim-side > .btn.small { align-self: flex-start; }
+.logo-anim-make { margin-top: 4px; }
+.logo-anim-note { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
+.logo-anim-h { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 -8px; }
+.logo-anim-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 720px) { .logo-anim-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.logo-anim-tile { padding: 9px 12px; }
+.logo-anim-tile.selected { border-color: var(--accent, #2ad38b); background: color-mix(in oklch, var(--accent, #2ad38b) 12%, transparent); }
+.logo-anim-tile:disabled { opacity: 0.45; cursor: not-allowed; }
+.logo-anim-tile:disabled:hover { border-color: var(--border-soft); }
+@media (max-width: 640px) { .logo-anim-top { grid-template-columns: 1fr; } }
